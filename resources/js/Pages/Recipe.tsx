@@ -156,7 +156,9 @@ export default function Recipe({
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <Link
-                            href="/recipes"
+                            // href="/recipes"
+                            href="#"
+                            onClick={() => window.history.back()}
                             data-testid="recipe-back-link"
                             className="inline-flex items-center gap-2 rounded-full border border-red-300/80 bg-white/85 px-3 py-1.5 text-sm font-medium text-red-700 shadow-sm backdrop-blur transition-colors hover:bg-red-50 hover:text-red-900"
                         >
