@@ -25,6 +25,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/my-makes', [RecipeBrowseController::class, 'makes'])->name('makes');
 
     Route::get('/recipe/{recipe:slug}', [RecipeBrowseController::class, 'show'])->name('recipe');
+    Route::delete('/recipe/{recipe:slug}', [RecipeBrowseController::class, 'destroy'])->name('recipe.destroy');
 
     Route::get('/search', [RecipeBrowseController::class, 'search'])->name('search');
 

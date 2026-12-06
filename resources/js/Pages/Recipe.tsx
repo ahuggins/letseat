@@ -9,6 +9,9 @@ import BackIcon from "@/Components/Icons/BackIcon";
 import AddedBy from "@/Components/Recipe/AddedBy";
 import RecipeImage from "@/Components/Recipe/RecipeImage";
 import IngredientsNutritionTabs from "@/Components/Recipe/IngredientsNutritionTabs";
+import Modal from "@/Components/Modal";
+import DangerButton from "@/Components/DangerButton";
+import SecondaryButton from "@/Components/SecondaryButton";
 import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 export default function Recipe({
@@ -27,6 +30,8 @@ export default function Recipe({
         Boolean(recipe?.is_in_current_meal_plan),
     );
     const [isAddingToMealPlan, setIsAddingToMealPlan] = useState(false);
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const recipeName = decodeHtmlEntities(recipe.name || "");
     const ingredients = Array.isArray(recipe.ingredients)
@@ -185,6 +190,13 @@ export default function Recipe({
         );
     }
 
+    function deleteRecipe() {
+        router.delete(route("recipe.destroy", recipe.slug), {
+            onStart: () => setIsDeleting(true),
+            onError: () => setIsDeleting(false),
+        });
+    }
+
     return (
         <AuthenticatedLayout
             user={auth.user}
@@ -269,8 +281,55 @@ export default function Recipe({
                             </button>
 
                             <AddedBy recipe={recipe} />
+
+                            {auth.user?.is_admin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmingDelete(true)}
+                                    data-testid="recipe-delete-button"
+                                    className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white/95 px-3 py-1.5 text-sm font-medium text-red-600 shadow-sm backdrop-blur transition-colors hover:bg-red-50"
+                                >
+                                    Delete recipe
+                                </button>
+                            )}
                         </div>
                     </div>
+
+                    <Modal
+                        show={confirmingDelete}
+                        onClose={() => setConfirmingDelete(false)}
+                    >
+                        <div className="p-6">
+                            <h2 className="text-lg font-medium text-zinc-900">
+                                Delete "{recipeName}"?
+                            </h2>
+
+                            <p className="mt-1 text-sm text-zinc-600">
+                                This permanently deletes the recipe, its
+                                comments, favorites, and private notes. This
+                                cannot be undone.
+                            </p>
+
+                            <div className="mt-6 flex justify-end gap-3">
+                                <SecondaryButton
+                                    onClick={() => setConfirmingDelete(false)}
+                                    data-testid="recipe-delete-cancel"
+                                >
+                                    Cancel
+                                </SecondaryButton>
+
+                                <DangerButton
+                                    onClick={deleteRecipe}
+                                    disabled={isDeleting}
+                                    data-testid="recipe-delete-confirm"
+                                >
+                                    {isDeleting
+                                        ? "Deleting..."
+                                        : "Delete recipe"}
+                                </DangerButton>
+                            </div>
+                        </div>
+                    </Modal>
 
                     <section
                         className="mb-6 grid overflow-hidden rounded-3xl border border-red-200/80 bg-white shadow-sm md:grid-cols-[410px_minmax(0,1fr)]"

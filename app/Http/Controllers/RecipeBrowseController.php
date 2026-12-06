@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -136,6 +137,18 @@ class RecipeBrowseController extends Controller
         return Inertia::render('AddRecipe', [
             'importedRecipe' => $importedRecipe,
         ]);
+    }
+
+    public function destroy(Request $request, NewRecipe $recipe): RedirectResponse
+    {
+        abort_unless((bool) $request->user()->is_admin, 403);
+
+        DB::transaction(function () use ($recipe) {
+            $recipe->comments()->delete();
+            $recipe->delete();
+        });
+
+        return redirect()->route('recipes');
     }
 
     public function favorite(Request $request, NewRecipe $recipe): RedirectResponse
