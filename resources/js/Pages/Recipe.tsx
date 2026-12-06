@@ -7,6 +7,7 @@ import ExternalLinkRow from "@/Components/Recipe/ExternalLinkRow";
 import Directions from "@/Components/Recipe/Directions";
 import BackIcon from "@/Components/Icons/BackIcon";
 import AddedBy from "@/Components/Recipe/AddedBy";
+import ApplicationLogo from "@/Components/ApplicationLogo";
 import RecipeImage from "@/Components/Recipe/RecipeImage";
 import IngredientsNutritionTabs from "@/Components/Recipe/IngredientsNutritionTabs";
 import Modal from "@/Components/Modal";
@@ -392,6 +393,19 @@ export default function Recipe({
                                 <div className="text-zinc-700">
                                     <Directions recipe={recipe} />
                                 </div>
+                            </div>
+
+                            <div
+                                className="flex items-center"
+                                aria-hidden="true"
+                                data-testid="recipe-directions-notes-divider"
+                            >
+                                <div className="h-px flex-1 bg-red-100" />
+                                <ApplicationLogo
+                                    size="h-6 w-6"
+                                    className="mx-4 shrink-0 text-red-200"
+                                />
+                                <div className="h-px flex-1 bg-red-100" />
                             </div>
 
                             <PrivateNotesSection
