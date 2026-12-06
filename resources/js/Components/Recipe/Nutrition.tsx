@@ -8,23 +8,13 @@ export default function Nutrition({ recipe }: any) {
     return (
         <>
             <div
-                className="mx-auto max-w-sm overflow-hidden rounded-xl border border-red-200"
+                className="mx-auto max-w-sm overflow-hidden"
                 data-testid="nutrition-card"
             >
                 <table
                     className="w-full text-sm leading-5"
                     data-testid="nutrition-table"
                 >
-                    <thead className="bg-red-50 text-zinc-900">
-                        <tr>
-                            <th className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-zinc-700">
-                                Nutrition
-                            </th>
-                            <th className="py-1.5 px-4 text-left">
-                                {/* Amount per Serving (100g) */}
-                            </th>
-                        </tr>
-                    </thead>
                     <tbody>
                         {Object.keys(nutrition)
                             .filter((key) => {

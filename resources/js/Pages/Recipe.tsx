@@ -5,10 +5,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ExternalLinkRow from "@/Components/Recipe/ExternalLinkRow";
 import Directions from "@/Components/Recipe/Directions";
-import Nutrition from "@/Components/Recipe/Nutrition";
 import BackIcon from "@/Components/Icons/BackIcon";
 import AddedBy from "@/Components/Recipe/AddedBy";
-import ApplicationLogo from "@/Components/ApplicationLogo";
+import RecipeImage from "@/Components/Recipe/RecipeImage";
+import IngredientsNutritionTabs from "@/Components/Recipe/IngredientsNutritionTabs";
 import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 export default function Recipe({
@@ -273,49 +273,47 @@ export default function Recipe({
                     </div>
 
                     <section
-                        className="relative mb-6 overflow-hidden rounded-3xl border border-red-200/80 bg-gradient-to-br from-red-100 via-rose-50 to-amber-50 p-6 shadow-sm sm:p-10"
+                        className="mb-6 grid overflow-hidden rounded-3xl border border-red-200/80 bg-white shadow-sm md:grid-cols-[410px_minmax(0,1fr)]"
                         data-testid="recipe-hero"
                     >
-                        <div className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-red-200/45 blur-2xl" />
-                        <div className="pointer-events-none absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-amber-200/40 blur-2xl" />
+                        <div className="aspect-[4/3] self-start bg-red-50">
+                            <RecipeImage image={recipe.image} name={recipeName} />
+                        </div>
 
-                        <div className="relative flex flex-wrap items-start justify-between gap-4">
-                            <div className="max-w-4xl">
-                                <div className="mb-3 flex flex-wrap items-center gap-2.5">
-                                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-700/80">
-                                        Recipe
-                                    </p>
+                        <div className="flex flex-col justify-center gap-3 p-6 sm:p-10">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-700/80">
+                                    Recipe
+                                </p>
 
-                                    {category && (
-                                        <span
-                                            className="inline-flex rounded-full border border-red-200 bg-red-500 px-3 py-1 text-xs font-medium text-white shadow-sm"
-                                            data-testid="recipe-category"
-                                        >
-                                            {category}
-                                        </span>
-                                    )}
-                                </div>
+                                {category && (
+                                    <span
+                                        className="inline-flex rounded-full border border-red-200 bg-red-500 px-3 py-1 text-xs font-medium text-white shadow-sm"
+                                        data-testid="recipe-category"
+                                    >
+                                        {category}
+                                    </span>
+                                )}
+                            </div>
 
-                                <h1
-                                    className="font-serif text-4xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-5xl"
-                                    data-testid="recipe-title"
-                                >
-                                    {recipeName}
-                                </h1>
+                            <h1
+                                className="font-serif text-4xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-5xl"
+                                data-testid="recipe-title"
+                            >
+                                {recipeName}
+                            </h1>
 
-                                <div
-                                    className="relative mt-4"
-                                    data-testid="recipe-external-links"
-                                >
-                                    <ExternalLinkRow
-                                        name={recipe.site_name || recipeName}
-                                        siteLink={
-                                            recipe.site_link ||
-                                            recipe.site_domain
-                                        }
-                                        originalLink={recipe.url}
-                                    />
-                                </div>
+                            <div
+                                className="relative mt-1"
+                                data-testid="recipe-external-links"
+                            >
+                                <ExternalLinkRow
+                                    name={recipe.site_name || recipeName}
+                                    siteLink={
+                                        recipe.site_link || recipe.site_domain
+                                    }
+                                    originalLink={recipe.url}
+                                />
                             </div>
                         </div>
                     </section>
@@ -326,71 +324,7 @@ export default function Recipe({
                     >
                         <div className="space-y-6 lg:col-span-2">
                             <div
-                                className="overflow-hidden rounded-2xl border border-red-200 bg-white p-4 shadow-sm sm:p-6"
-                                data-testid="recipe-ingredients-section"
-                            >
-                                <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)]">
-                                    <div className="h-80 overflow-hidden rounded-xl bg-red-50">
-                                        <RecipeImage
-                                            image={recipe.image}
-                                            name={recipeName}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <h2 className="font-serif text-2xl font-semibold text-zinc-900">
-                                            Ingredients
-                                        </h2>
-
-                                        {ingredients.length > 0 ? (
-                                            <ul
-                                                className="mt-4 space-y-2 text-zinc-700"
-                                                data-testid="recipe-ingredients-list"
-                                            >
-                                                {ingredients.map(
-                                                    (item: any, index: any) => {
-                                                        const ingredientText =
-                                                            String(item);
-                                                        const isInPantry =
-                                                            isIngredientInPantry(
-                                                                ingredientText,
-                                                            );
-
-                                                        return (
-                                                            <li
-                                                                key={index}
-                                                                className="flex items-start justify-between gap-3"
-                                                            >
-                                                                <div className="flex items-start gap-2">
-                                                                    <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
-                                                                    <span>
-                                                                        {
-                                                                            ingredientText
-                                                                        }
-                                                                    </span>
-                                                                </div>
-                                                                {isInPantry ? (
-                                                                    <span className="inline-flex flex-shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                                                                        In pantry
-                                                                    </span>
-                                                                ) : null}
-                                                            </li>
-                                                        );
-                                                    },
-                                                )}
-                                            </ul>
-                                        ) : (
-                                            <p className="mt-4 text-sm text-zinc-500">
-                                                Ingredients are not available
-                                                for this recipe yet.
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div
-                                className="overflow-hidden rounded-2xl border border-red-200 bg-white p-6 shadow-sm"
+                                className="overflow-hidden rounded-2xl bg-white py-6 pr-6 shadow-sm"
                                 data-testid="recipe-directions-section"
                             >
                                 <h2 className="mb-2 font-serif text-2xl font-semibold text-zinc-900">
@@ -411,15 +345,11 @@ export default function Recipe({
                         </div>
 
                         <div className="space-y-6">
-                            <div data-testid="recipe-nutrition-section">
-                                {recipe.nutrition !== "" ? (
-                                    <Nutrition recipe={recipe} />
-                                ) : (
-                                    <p className="text-sm text-zinc-500">
-                                        Nutrition info unavailable.
-                                    </p>
-                                )}
-                            </div>
+                            <IngredientsNutritionTabs
+                                ingredients={ingredients}
+                                isIngredientInPantry={isIngredientInPantry}
+                                recipe={recipe}
+                            />
 
                             <div
                                 className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm"
@@ -441,20 +371,6 @@ export default function Recipe({
             </div>
         </AuthenticatedLayout>
     );
-}
-
-function RecipeImage({ image, name }: { image: any; name: string }) {
-    if (image) {
-        return (
-            <img
-                src={image}
-                alt={name}
-                className="w-full h-full object-cover"
-            />
-        );
-    }
-
-    return <ApplicationLogo color="red" size="w-full" />;
 }
 
 function normalizeIngredientTerm(value: string): string {
