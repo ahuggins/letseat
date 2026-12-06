@@ -161,6 +161,9 @@ export default function MealPlanningList({
     const [combinedSubTab, setCombinedSubTab] = useState<"need" | "pantry">(
         "need",
     );
+    const [expandedPantryGroups, setExpandedPantryGroups] = useState<
+        Set<number>
+    >(new Set());
     const [saveState, setSaveState] = useState<
         "idle" | "saving" | "saved" | "error"
     >("idle");
@@ -302,6 +305,20 @@ export default function MealPlanningList({
             queueChecklistState(checkedItems, nextPantry, viewMode);
 
             return nextPantry;
+        });
+    }
+
+    function togglePantryGroupExpanded(recipeId: number) {
+        setExpandedPantryGroups((prev) => {
+            const next = new Set(prev);
+
+            if (next.has(recipeId)) {
+                next.delete(recipeId);
+            } else {
+                next.add(recipeId);
+            }
+
+            return next;
         });
     }
 
@@ -687,35 +704,26 @@ export default function MealPlanningList({
                                                         : ""
                                                 }
                                             >
-                                                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
-                                                    Already have
-                                                </p>
-                                                <ul
-                                                    className="space-y-2"
-                                                    data-testid={`meal-planning-checklist-group-pantry-${group.recipe_id}`}
-                                                >
-                                                    {group.pantryItems.map(
-                                                        (item) => (
-                                                            <PantryMatchedRow
-                                                                key={item.id}
-                                                                item={item}
-                                                                canMoveToShopping={
-                                                                    pantryItems.includes(
-                                                                        item.id,
-                                                                    ) &&
-                                                                    !item.in_pantry_staple
-                                                                }
-                                                                onMoveToShopping={() =>
-                                                                    removeFromPantry(
-                                                                        [
-                                                                            item.id,
-                                                                        ],
-                                                                    )
-                                                                }
-                                                            />
-                                                        ),
+                                                <AlreadyHaveAccordion
+                                                    recipeId={group.recipe_id}
+                                                    items={group.pantryItems}
+                                                    isExpanded={expandedPantryGroups.has(
+                                                        group.recipe_id,
                                                     )}
-                                                </ul>
+                                                    onToggleExpanded={
+                                                        togglePantryGroupExpanded
+                                                    }
+                                                    pantryItemIds={
+                                                        pantryItems
+                                                    }
+                                                    onMoveToShopping={(
+                                                        itemId,
+                                                    ) =>
+                                                        removeFromPantry([
+                                                            itemId,
+                                                        ])
+                                                    }
+                                                />
                                             </div>
                                         )}
                                     </div>
@@ -879,6 +887,65 @@ function PantryMatchedRow({
                 </button>
             )}
         </li>
+    );
+}
+
+function AlreadyHaveAccordion({
+    recipeId,
+    items,
+    isExpanded,
+    onToggleExpanded,
+    pantryItemIds,
+    onMoveToShopping,
+}: {
+    recipeId: number;
+    items: ChecklistItem[];
+    isExpanded: boolean;
+    onToggleExpanded: (recipeId: number) => void;
+    pantryItemIds: number[];
+    onMoveToShopping: (itemId: number) => void;
+}) {
+    return (
+        <div data-testid={`meal-planning-checklist-group-pantry-${recipeId}`}>
+            <button
+                type="button"
+                onClick={() => onToggleExpanded(recipeId)}
+                className="flex w-full min-w-0 items-baseline gap-1.5 text-left"
+                data-testid={`meal-planning-checklist-group-pantry-toggle-${recipeId}`}
+            >
+                <span
+                    className={`inline-block shrink-0 text-[10px] text-emerald-700 transition-transform ${isExpanded ? "rotate-90" : ""}`}
+                >
+                    ▸
+                </span>
+                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                    Already have ({items.length})
+                </span>
+                {!isExpanded && (
+                    <span className="min-w-0 truncate text-xs text-zinc-500">
+                        {items.map((item) => item.name).join(", ")}
+                    </span>
+                )}
+            </button>
+
+            {isExpanded && (
+                <ul className="mt-2 space-y-2">
+                    {items.map((item) => (
+                        <PantryMatchedRow
+                            key={item.id}
+                            item={item}
+                            canMoveToShopping={
+                                pantryItemIds.includes(item.id) &&
+                                !item.in_pantry_staple
+                            }
+                            onMoveToShopping={() =>
+                                onMoveToShopping(item.id)
+                            }
+                        />
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 
