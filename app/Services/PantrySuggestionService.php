@@ -10,6 +10,7 @@ class PantrySuggestionService
     public function buildSuggestions(
         string $selectedCategory,
         string $selectedCuisine,
+        string $matchMode,
         Collection $normalizedPantryItems,
         Collection $normalizedManualPantryItems,
         Collection $currentMealPlanRecipeIds,
@@ -24,9 +25,17 @@ class PantrySuggestionService
         $recipeQuery = NewRecipe::query();
 
         if ($hasManualPantryInput) {
-            $recipeQuery->where(function ($builder) use ($normalizedManualPantryItems) {
-                foreach ($normalizedManualPantryItems as $manualItem) {
-                    $builder->orWhereRaw('lower(ingredients) like ?', ['%'.$manualItem.'%']);
+            $recipeQuery->where(function ($builder) use ($normalizedManualPantryItems, $matchMode) {
+                foreach ($normalizedManualPantryItems as $index => $manualItem) {
+                    if ($matchMode === 'loose') {
+                        if ($index === 0) {
+                            $builder->whereRaw('lower(ingredients) like ?', ['%'.$manualItem.'%']);
+                        } else {
+                            $builder->orWhereRaw('lower(ingredients) like ?', ['%'.$manualItem.'%']);
+                        }
+                    } else {
+                        $builder->whereRaw('lower(ingredients) like ?', ['%'.$manualItem.'%']);
+                    }
                 }
             });
         }
@@ -121,6 +130,26 @@ class PantrySuggestionService
                     ->filter(fn ($metadata) => (bool) ($metadata['matches_manual'] ?? false))
                     ->count();
 
+                $manualPantryItemsMatchedCount = $normalizedManualPantryItems
+                    ->filter(function ($manualItem) use ($normalizedIngredients) {
+                        foreach ($normalizedIngredients as $normalizedIngredient) {
+                            if (
+                                str_contains((string) $normalizedIngredient, (string) $manualItem)
+                                || str_contains((string) $manualItem, (string) $normalizedIngredient)
+                            ) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    })
+                    ->count();
+
+                $manualPantryItemsTotal = $normalizedManualPantryItems->count();
+                $usesAllManualPantryItems = $manualPantryItemsTotal > 0
+                    ? $manualPantryItemsMatchedCount >= $manualPantryItemsTotal
+                    : false;
+
                 $score = $totalIngredients > 0 ? $matchedCount / $totalIngredients : 0;
 
                 return [
@@ -132,6 +161,9 @@ class PantrySuggestionService
                     'description' => $recipe->description,
                     'matched_count' => $matchedCount,
                     'manual_matched_count' => $manualMatchedCount,
+                    'manual_pantry_items_matched_count' => $manualPantryItemsMatchedCount,
+                    'manual_pantry_items_total' => $manualPantryItemsTotal,
+                    'uses_all_manual_pantry_items' => $usesAllManualPantryItems,
                     'total_ingredients' => $totalIngredients,
                     'missing_count' => $missingCount,
                     'match_percent' => (int) round($score * 100),
@@ -141,14 +173,24 @@ class PantrySuggestionService
                     'score' => $score,
                 ];
             })
-            ->filter(function ($item) use ($hasManualPantryInput) {
+            ->filter(function ($item) use ($hasManualPantryInput, $matchMode) {
                 if ($hasManualPantryInput) {
-                    return ((int) ($item['manual_matched_count'] ?? 0)) > 0;
+                    $manualPantryItemsTotal = (int) ($item['manual_pantry_items_total'] ?? 0);
+                    $manualPantryItemsMatchedCount = (int) ($item['manual_pantry_items_matched_count'] ?? 0);
+
+                    if ($matchMode === 'loose') {
+                        return $manualPantryItemsMatchedCount > 0;
+                    }
+
+                    return $manualPantryItemsTotal > 0
+                        && $manualPantryItemsMatchedCount >= $manualPantryItemsTotal;
                 }
 
                 return ((int) ($item['matched_count'] ?? 0)) > 0;
             })
             ->sortBy([
+                ['uses_all_manual_pantry_items', 'desc'],
+                ['manual_pantry_items_matched_count', 'desc'],
                 ['match_percent', 'desc'],
                 ['score', 'desc'],
                 ['manual_matched_count', 'desc'],
@@ -158,7 +200,13 @@ class PantrySuggestionService
             ->take(30)
             ->values()
             ->map(function ($item) {
-                unset($item['score'], $item['manual_matched_count']);
+                unset(
+                    $item['score'],
+                    $item['manual_matched_count'],
+                    $item['manual_pantry_items_matched_count'],
+                    $item['manual_pantry_items_total'],
+                    $item['uses_all_manual_pantry_items']
+                );
 
                 return $item;
             });

@@ -47,6 +47,7 @@ export default function MealPlanningPantry({
     filters: {
         category?: string;
         cuisine?: string;
+        match_mode?: "strict" | "loose";
     };
     filterOptions: {
         categories: string[];
@@ -62,6 +63,10 @@ export default function MealPlanningPantry({
     const [selectedCuisine, setSelectedCuisine] = useState(
         filters?.cuisine ?? "",
     );
+    const [selectedMatchMode, setSelectedMatchMode] = useState<
+        "strict" | "loose"
+    >(filters?.match_mode === "loose" ? "loose" : "strict");
+    const [isPantryDrawerOpen, setIsPantryDrawerOpen] = useState(false);
     const inStockStaples = pantryStaples.filter((staple) => staple.is_in_stock);
     const outOfStockStaples = pantryStaples.filter(
         (staple) => !staple.is_in_stock,
@@ -70,6 +75,11 @@ export default function MealPlanningPantry({
         .map((owner) => owner.name ?? owner.email)
         .filter(Boolean)
         .join(", ");
+    const hasSearchContext =
+        Boolean(inputValue.trim()) ||
+        inStockStaples.length > 0 ||
+        selectedCategory !== "" ||
+        selectedCuisine !== "";
 
     useEffect(() => {
         setInputValue(pantryInput ?? "");
@@ -78,20 +88,51 @@ export default function MealPlanningPantry({
     useEffect(() => {
         setSelectedCategory(filters?.category ?? "");
         setSelectedCuisine(filters?.cuisine ?? "");
-    }, [filters?.category, filters?.cuisine]);
+        setSelectedMatchMode(
+            filters?.match_mode === "loose" ? "loose" : "strict",
+        );
+    }, [filters?.category, filters?.cuisine, filters?.match_mode]);
+
+    useEffect(() => {
+        if (!isPantryDrawerOpen) {
+            return;
+        }
+
+        const originalOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsPantryDrawerOpen(false);
+            }
+        };
+
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.body.style.overflow = originalOverflow;
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [isPantryDrawerOpen]);
 
     function pantryRequestPayload(extra?: Record<string, unknown>) {
         return {
             pantry_input: inputValue,
             filter_category: selectedCategory,
             filter_cuisine: selectedCuisine,
+            filter_match_mode: selectedMatchMode,
             ...extra,
         };
     }
 
-    function applyFilters(nextCategory: string, nextCuisine: string) {
+    function updateSearchContext(
+        nextCategory: string,
+        nextCuisine: string,
+        nextMatchMode: "strict" | "loose",
+    ) {
         setSelectedCategory(nextCategory);
         setSelectedCuisine(nextCuisine);
+        setSelectedMatchMode(nextMatchMode);
 
         router.get(
             route("meal-planning.pantry"),
@@ -99,12 +140,25 @@ export default function MealPlanningPantry({
                 pantry_input: inputValue,
                 category: nextCategory,
                 cuisine: nextCuisine,
+                match_mode: nextMatchMode,
             },
             {
                 preserveScroll: true,
                 preserveState: true,
             },
         );
+    }
+
+    function applyFilters(nextCategory: string, nextCuisine: string) {
+        updateSearchContext(nextCategory, nextCuisine, selectedMatchMode);
+    }
+
+    function applyMatchMode(nextMatchMode: "strict" | "loose") {
+        if (nextMatchMode === selectedMatchMode) {
+            return;
+        }
+
+        updateSearchContext(selectedCategory, selectedCuisine, nextMatchMode);
     }
 
     function suggestMeals() {
@@ -162,7 +216,9 @@ export default function MealPlanningPantry({
         setInputValue("");
         setSelectedCategory("");
         setSelectedCuisine("");
-        router.get(route("meal-planning.pantry"));
+        router.get(route("meal-planning.pantry"), {
+            match_mode: selectedMatchMode,
+        });
     }
 
     function addToMealPlan(recipeId: number) {
@@ -175,6 +231,126 @@ export default function MealPlanningPantry({
                 preserveState: true,
                 preserveScroll: true,
             },
+        );
+    }
+
+    const fullMatches = suggestions.filter(
+        (suggestion) => suggestion.match_percent === 100,
+    );
+    const partialMatches = suggestions.filter(
+        (suggestion) => suggestion.match_percent < 100,
+    );
+
+    function renderSuggestionCard(suggestion: PantrySuggestion) {
+        return (
+            <article
+                key={suggestion.id}
+                className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm"
+                data-testid={`meal-planning-pantry-suggestion-${suggestion.id}`}
+            >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                            {suggestion.category}
+                        </span>
+
+                        <span
+                            className={`text-xs font-semibold ${
+                                suggestion.match_percent === 100
+                                    ? "text-emerald-700"
+                                    : "text-red-700"
+                            }`}
+                        >
+                            {suggestion.match_percent}% match
+                        </span>
+
+                        {suggestion.missing_count > 0 ? (
+                            <span className="text-xs font-semibold text-zinc-600">
+                                {suggestion.missing_count} needed
+                            </span>
+                        ) : null}
+                    </div>
+
+                    <details className="group relative">
+                        <summary
+                            className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-100 [&::-webkit-details-marker]:hidden"
+                            aria-label={`Open actions for ${suggestion.name}`}
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                className="size-4"
+                            >
+                                <path d="M12 6.75a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm0 6.75a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm0 6.75a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" />
+                            </svg>
+                        </summary>
+
+                        <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-red-200 bg-white shadow-lg">
+                            {suggestion.slug ? (
+                                <Link
+                                    href={route("recipe", suggestion.slug)}
+                                    className="block px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-red-50"
+                                >
+                                    View recipe
+                                </Link>
+                            ) : null}
+
+                            <button
+                                type="button"
+                                onClick={() => addToMealPlan(suggestion.id)}
+                                disabled={Boolean(
+                                    suggestion.in_current_meal_plan,
+                                )}
+                                className="block w-full px-3 py-2 text-left text-sm font-medium text-zinc-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-400"
+                                data-testid={`meal-planning-pantry-add-to-meal-plan-${suggestion.id}`}
+                            >
+                                {suggestion.in_current_meal_plan
+                                    ? "Added to current plan"
+                                    : "Add to Meal plan"}
+                            </button>
+                        </div>
+                    </details>
+                </div>
+
+                <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
+                    {suggestion.name}
+                </h3>
+
+                {suggestion.missing_count > 0 ? (
+                    <div className="mt-4">
+                        <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
+                                Needed
+                            </p>
+
+                            {suggestion.missing_ingredients?.length ? (
+                                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-700">
+                                    {suggestion.missing_ingredients.map(
+                                        (ingredient) => (
+                                            <li
+                                                key={`need-${suggestion.id}-${ingredient}`}
+                                            >
+                                                {ingredient}
+                                            </li>
+                                        ),
+                                    )}
+                                    {suggestion.missing_count >
+                                    suggestion.missing_ingredients.length ? (
+                                        <li className="list-none pl-0 text-zinc-500">
+                                            +
+                                            {suggestion.missing_count -
+                                                suggestion.missing_ingredients
+                                                    .length}{" "}
+                                            more
+                                        </li>
+                                    ) : null}
+                                </ul>
+                            ) : null}
+                        </section>
+                    </div>
+                ) : null}
+            </article>
         );
     }
 
@@ -209,23 +385,25 @@ export default function MealPlanningPantry({
 
                     {pantryItems.length ? (
                         <section
-                            className="mb-6 rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
+                            className="flex items-center justify-between gap-2 mb-6 rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
                             data-testid="meal-planning-pantry-effective-items"
                         >
-                            <h2 className="font-serif text-2xl font-semibold text-zinc-900">
-                                Used for suggestions right now
-                            </h2>
-                            <div className="mt-3 flex flex-wrap gap-2">
-                                {pantryItems.map((item) => (
-                                    <span
-                                        key={item}
-                                        className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
-                                    >
-                                        {item}
-                                    </span>
-                                ))}
+                            <div className="flex items-center gap-3">
+                                <h2 className="font-serif text-xl font-semibold text-zinc-900">
+                                    Search items
+                                </h2>
+                                <div className="flex flex-wrap gap-2">
+                                    {pantryItems.map((item) => (
+                                        <span
+                                            key={item}
+                                            className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
+                                        >
+                                            {item}
+                                        </span>
+                                    ))}
+                                </div>
                             </div>
-                            <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
+                            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
                                 Shared pantry ({inStockStaples.length} item
                                 {inStockStaples.length === 1 ? "" : "s"}
                                 {outOfStockStaples.length
@@ -240,143 +418,57 @@ export default function MealPlanningPantry({
                             className="lg:col-span-2"
                             data-testid="meal-planning-pantry-suggestions-area"
                         >
+                            <div className="mb-3 lg:hidden">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPantryDrawerOpen(true)}
+                                    className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50"
+                                    data-testid="meal-planning-pantry-open-drawer"
+                                >
+                                    Pantry / fridge items
+                                </button>
+                            </div>
+
+                            {hasSearchContext ? (
+                                <p
+                                    className="mb-3 text-sm font-semibold text-zinc-700"
+                                    data-testid="meal-planning-pantry-results-count"
+                                >
+                                    {suggestions.length} result
+                                    {suggestions.length === 1 ? "" : "s"}
+                                </p>
+                            ) : null}
+
                             {suggestions.length ? (
                                 <section
-                                    className="grid gap-4 md:grid-cols-2"
+                                    className="space-y-4"
                                     data-testid="meal-planning-pantry-suggestions"
                                 >
-                                    {suggestions.map((suggestion) => (
-                                        <article
-                                            key={suggestion.id}
-                                            className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm"
-                                            data-testid={`meal-planning-pantry-suggestion-${suggestion.id}`}
+                                    {fullMatches.length ? (
+                                        <div
+                                            className="space-y-4"
+                                            data-testid="meal-planning-pantry-suggestions-full-matches"
                                         >
-                                            <div className="mb-3 flex items-center justify-between gap-3">
-                                                <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
-                                                    {suggestion.category}
-                                                </span>
-                                                <span className="text-xs font-semibold text-red-700">
-                                                    {suggestion.match_percent}%
-                                                    match
-                                                </span>
-                                            </div>
+                                            {fullMatches.map((suggestion) =>
+                                                renderSuggestionCard(
+                                                    suggestion,
+                                                ),
+                                            )}
+                                        </div>
+                                    ) : null}
 
-                                            <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
-                                                {suggestion.name}
-                                            </h3>
-                                            <p className="mt-2 text-sm text-zinc-600">
-                                                {suggestion.matched_count} of{" "}
-                                                {suggestion.total_ingredients}{" "}
-                                                ingredients matched
-                                            </p>
-
-                                            {suggestion.matched_ingredients
-                                                .length ? (
-                                                <p className="mt-2 text-xs text-zinc-600">
-                                                    Matches:{" "}
-                                                    {suggestion.matched_ingredients.join(
-                                                        ", ",
-                                                    )}
-                                                </p>
-                                            ) : null}
-
-                                            <div className="mt-3">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            addToMealPlan(
-                                                                suggestion.id,
-                                                            )
-                                                        }
-                                                        disabled={Boolean(
-                                                            suggestion.in_current_meal_plan,
-                                                        )}
-                                                        className="rounded-full bg-red-500 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:border disabled:border-red-300 disabled:bg-red-50 disabled:text-red-800"
-                                                        data-testid={`meal-planning-pantry-add-to-meal-plan-${suggestion.id}`}
-                                                    >
-                                                        {suggestion.in_current_meal_plan
-                                                            ? "Added to current plan"
-                                                            : "Add to Meal plan"}
-                                                    </button>
-
-                                                    {suggestion.slug ? (
-                                                        <Link
-                                                            href={route(
-                                                                "recipe",
-                                                                suggestion.slug,
-                                                            )}
-                                                            className="inline-flex rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
-                                                        >
-                                                            View recipe
-                                                        </Link>
-                                                    ) : null}
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-                                                <div className="flex items-center gap-2">
-                                                    <svg
-                                                        xmlns="http://www.w3.org/2000/svg"
-                                                        fill="none"
-                                                        viewBox="0 0 24 24"
-                                                        strokeWidth={1.5}
-                                                        stroke="currentColor"
-                                                        className="size-4 text-amber-700"
-                                                    >
-                                                        <path
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z"
-                                                        />
-                                                    </svg>
-
-                                                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
-                                                        To cook this
-                                                    </p>
-                                                </div>
-                                                <p className="mt-1 text-sm font-medium text-zinc-800">
-                                                    Missing{" "}
-                                                    {suggestion.missing_count}{" "}
-                                                    ingredient
-                                                    {suggestion.missing_count ===
-                                                    1
-                                                        ? ""
-                                                        : "s"}
-                                                </p>
-
-                                                {suggestion.missing_ingredients
-                                                    ?.length ? (
-                                                    <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-700">
-                                                        {suggestion.missing_ingredients.map(
-                                                            (ingredient) => (
-                                                                <li
-                                                                    key={
-                                                                        ingredient
-                                                                    }
-                                                                >
-                                                                    {ingredient}
-                                                                </li>
-                                                            ),
-                                                        )}
-                                                        {suggestion.missing_count >
-                                                        suggestion
-                                                            .missing_ingredients
-                                                            .length ? (
-                                                            <li className="list-none pl-0 text-zinc-500">
-                                                                +
-                                                                {suggestion.missing_count -
-                                                                    suggestion
-                                                                        .missing_ingredients
-                                                                        .length}{" "}
-                                                                more
-                                                            </li>
-                                                        ) : null}
-                                                    </ul>
-                                                ) : null}
-                                            </div>
-                                        </article>
-                                    ))}
+                                    {partialMatches.length ? (
+                                        <div
+                                            className="grid gap-4 md:grid-cols-2"
+                                            data-testid="meal-planning-pantry-suggestions-partial-matches"
+                                        >
+                                            {partialMatches.map((suggestion) =>
+                                                renderSuggestionCard(
+                                                    suggestion,
+                                                ),
+                                            )}
+                                        </div>
+                                    ) : null}
                                 </section>
                             ) : (
                                 <section
@@ -389,10 +481,38 @@ export default function MealPlanningPantry({
                             )}
                         </section>
 
+                        {isPantryDrawerOpen ? (
+                            <button
+                                type="button"
+                                className="fixed inset-0 z-40 bg-zinc-900/35 lg:hidden"
+                                aria-label="Close pantry drawer"
+                                onClick={() => setIsPantryDrawerOpen(false)}
+                            />
+                        ) : null}
+
                         <aside
-                            className="space-y-6 lg:col-span-1"
+                            className={`space-y-6 lg:col-span-1 fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto bg-zinc-50 p-4 shadow-2xl transition-transform duration-200 lg:static lg:w-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-none ${
+                                isPantryDrawerOpen
+                                    ? "translate-x-0 pointer-events-auto"
+                                    : "translate-x-full pointer-events-none lg:translate-x-0 lg:pointer-events-auto"
+                            }`}
                             data-testid="meal-planning-pantry-sidebar"
                         >
+                            <div className="mb-4 flex items-center justify-between lg:hidden">
+                                <h2 className="font-serif text-2xl font-semibold text-zinc-900">
+                                    Pantry controls
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPantryDrawerOpen(false)}
+                                    className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-3 py-1 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+                                    aria-label="Close pantry drawer"
+                                    data-testid="meal-planning-pantry-close-drawer"
+                                >
+                                    Close
+                                </button>
+                            </div>
+
                             <section
                                 className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
                                 data-testid="meal-planning-pantry-input"
@@ -489,6 +609,46 @@ export default function MealPlanningPantry({
                                             )}
                                         </select>
                                     </div>
+                                </div>
+
+                                <div className="mt-4">
+                                    <p className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-red-700/80">
+                                        Match mode
+                                    </p>
+                                    <div className="inline-flex rounded-full border border-red-200 bg-white p-1">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                applyMatchMode("strict")
+                                            }
+                                            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                                                selectedMatchMode === "strict"
+                                                    ? "bg-red-500 text-white"
+                                                    : "text-zinc-700 hover:bg-red-50"
+                                            }`}
+                                            data-testid="meal-planning-pantry-match-mode-strict"
+                                        >
+                                            Strict
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                applyMatchMode("loose")
+                                            }
+                                            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                                                selectedMatchMode === "loose"
+                                                    ? "bg-red-500 text-white"
+                                                    : "text-zinc-700 hover:bg-red-50"
+                                            }`}
+                                            data-testid="meal-planning-pantry-match-mode-loose"
+                                        >
+                                            Loose
+                                        </button>
+                                    </div>
+                                    <p className="mt-1 text-xs text-zinc-500">
+                                        Strict matches every typed item. Loose
+                                        matches at least one.
+                                    </p>
                                 </div>
 
                                 <div className="mt-4 flex flex-wrap items-center gap-2">

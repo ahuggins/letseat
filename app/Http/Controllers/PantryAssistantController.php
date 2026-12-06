@@ -34,6 +34,7 @@ class PantryAssistantController extends Controller
             'pantry_input' => ['nullable', 'string', 'max:5000'],
             'filter_category' => ['nullable', 'string', 'max:120'],
             'filter_cuisine' => ['nullable', 'string', 'max:120'],
+            'filter_match_mode' => ['nullable', 'in:strict,loose'],
         ]);
 
         return redirect()->route('meal-planning.pantry', $this->pantryRedirectParams($validated));
@@ -45,6 +46,7 @@ class PantryAssistantController extends Controller
             'pantry_input' => ['nullable', 'string', 'max:5000'],
             'filter_category' => ['nullable', 'string', 'max:120'],
             'filter_cuisine' => ['nullable', 'string', 'max:120'],
+            'filter_match_mode' => ['nullable', 'in:strict,loose'],
             'recipe_id' => ['required', 'integer', 'exists:new_recipes,id'],
         ]);
 
@@ -99,6 +101,7 @@ class PantryAssistantController extends Controller
             'pantry_input' => ['nullable', 'string', 'max:5000'],
             'filter_category' => ['nullable', 'string', 'max:120'],
             'filter_cuisine' => ['nullable', 'string', 'max:120'],
+            'filter_match_mode' => ['nullable', 'in:strict,loose'],
             'staple_name' => ['required', 'string', 'max:120'],
         ]);
 
@@ -139,6 +142,7 @@ class PantryAssistantController extends Controller
             'pantry_input' => ['nullable', 'string', 'max:5000'],
             'filter_category' => ['nullable', 'string', 'max:120'],
             'filter_cuisine' => ['nullable', 'string', 'max:120'],
+            'filter_match_mode' => ['nullable', 'in:strict,loose'],
             'is_in_stock' => ['required', 'boolean'],
         ]);
 
@@ -161,6 +165,7 @@ class PantryAssistantController extends Controller
             'pantry_input' => ['nullable', 'string', 'max:5000'],
             'filter_category' => ['nullable', 'string', 'max:120'],
             'filter_cuisine' => ['nullable', 'string', 'max:120'],
+            'filter_match_mode' => ['nullable', 'in:strict,loose'],
         ]);
 
         $pantryStaple->delete();
@@ -172,6 +177,11 @@ class PantryAssistantController extends Controller
     {
         $selectedCategory = trim((string) $request->query('category', ''));
         $selectedCuisine = trim((string) $request->query('cuisine', ''));
+        $selectedMatchMode = trim((string) $request->query('match_mode', 'strict'));
+
+        if (! in_array($selectedMatchMode, ['strict', 'loose'], true)) {
+            $selectedMatchMode = 'strict';
+        }
         $pantryMemberIds = $this->resolvePantryMemberIds($request);
         $viewerId = (int) $request->user()->id;
 
@@ -272,6 +282,7 @@ class PantryAssistantController extends Controller
         $suggestions = $this->pantrySuggestionService->buildSuggestions(
             $selectedCategory,
             $selectedCuisine,
+            $selectedMatchMode,
             $normalizedPantryItems,
             $normalizedManualPantryItems,
             $currentMealPlanRecipeIds,
@@ -297,6 +308,7 @@ class PantryAssistantController extends Controller
             'filters' => [
                 'category' => $selectedCategory,
                 'cuisine' => $selectedCuisine,
+                'match_mode' => $selectedMatchMode,
             ],
             'filterOptions' => [
                 'categories' => $categoryOptions,
@@ -330,10 +342,17 @@ class PantryAssistantController extends Controller
 
     private function pantryRedirectParams(array $validated): array
     {
+        $matchMode = trim((string) ($validated['filter_match_mode'] ?? 'strict'));
+
+        if (! in_array($matchMode, ['strict', 'loose'], true)) {
+            $matchMode = 'strict';
+        }
+
         return [
             'pantry_input' => trim((string) ($validated['pantry_input'] ?? '')),
             'category' => trim((string) ($validated['filter_category'] ?? '')),
             'cuisine' => trim((string) ($validated['filter_cuisine'] ?? '')),
+            'match_mode' => $matchMode,
         ];
     }
 }
