@@ -217,5 +217,5 @@ test('pending invite does not allow pantry staple edits until accepted', functio
             'is_in_stock' => false,
         ]);
 
-    $allowedResponse->assertRedirect('/meal-planning/pantry');
+    $allowedResponse->assertRedirect('/meal-planning/pantry?pantry_input=&category=&cuisine=&match_mode=strict');
 });
