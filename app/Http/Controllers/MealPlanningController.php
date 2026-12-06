@@ -113,7 +113,7 @@ class MealPlanningController extends Controller
             ->pluck('id')
             ->values();
 
-        $normalizedStapleNames = $this->resolveNormalizedInStockStapleNames($request);
+        $inStockStaples = $this->resolveNormalizedInStockStaples($request);
 
         $checklistItems = $planRecipes
             ->flatMap(function (array $recipe) {
@@ -134,11 +134,14 @@ class MealPlanningController extends Controller
                 });
             })
             ->values()
-            ->map(function (array $item, int $index) use ($normalizedStapleNames) {
+            ->map(function (array $item, int $index) use ($inStockStaples) {
+                $stapleIds = $this->matchingPantryStapleIds($item['name'], $inStockStaples);
+
                 return [
                     'id' => $index + 1,
                     ...$item,
-                    'in_pantry_staple' => $this->matchesPantryStaple($item['name'], $normalizedStapleNames),
+                    'in_pantry_staple' => $stapleIds !== [],
+                    'pantry_staple_ids' => $stapleIds,
                 ];
             });
 
@@ -443,7 +446,7 @@ class MealPlanningController extends Controller
             ->values();
     }
 
-    private function resolveNormalizedInStockStapleNames(Request $request): Collection
+    private function resolveNormalizedInStockStaples(Request $request): Collection
     {
         $userId = (int) $request->user()->id;
 
@@ -467,24 +470,34 @@ class MealPlanningController extends Controller
         return PantryStaple::query()
             ->whereIn('user_id', $pantryMemberIds->all(), 'and', false)
             ->where('is_in_stock', true)
-            ->pluck('name')
-            ->map(fn ($name) => $this->normalizeForStapleMatch((string) $name))
-            ->filter()
-            ->unique()
+            ->get(['id', 'name'])
+            ->map(fn (PantryStaple $staple) => [
+                'id' => $staple->id,
+                'normalized' => $this->normalizeForStapleMatch($staple->name),
+            ])
+            ->filter(fn (array $staple) => $staple['normalized'] !== '')
             ->values();
     }
 
-    private function matchesPantryStaple(string $ingredientName, Collection $normalizedStapleNames): bool
+    /**
+     * @return int[]
+     */
+    private function matchingPantryStapleIds(string $ingredientName, Collection $inStockStaples): array
     {
         $normalizedName = $this->normalizeForStapleMatch($ingredientName);
 
         if ($normalizedName === '') {
-            return false;
+            return [];
         }
 
-        return $normalizedStapleNames->contains(function (string $staple) use ($normalizedName) {
-            return str_contains($normalizedName, $staple) || str_contains($staple, $normalizedName);
-        });
+        return $inStockStaples
+            ->filter(function (array $staple) use ($normalizedName) {
+                return str_contains($normalizedName, $staple['normalized'])
+                    || str_contains($staple['normalized'], $normalizedName);
+            })
+            ->pluck('id')
+            ->values()
+            ->all();
     }
 
     private function normalizeForStapleMatch(string $value): string

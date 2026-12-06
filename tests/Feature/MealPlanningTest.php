@@ -204,7 +204,7 @@ test('checklist items flag ingredients that match an in-stock pantry staple', fu
         'ingredients' => ['4 garlic cloves', '1 cup soy sauce'],
     ]);
 
-    PantryStaple::create(['user_id' => $user->id, 'name' => 'garlic', 'is_in_stock' => true]);
+    $garlicStaple = PantryStaple::create(['user_id' => $user->id, 'name' => 'garlic', 'is_in_stock' => true]);
     PantryStaple::create(['user_id' => $user->id, 'name' => 'flour', 'is_in_stock' => false]);
 
     $mealPlan = MealPlan::create([
@@ -231,8 +231,51 @@ test('checklist items flag ingredients that match an in-stock pantry staple', fu
         ->assertInertia(fn ($page) => $page
             ->where('checklistItems.0.ingredient', '4 garlic cloves')
             ->where('checklistItems.0.in_pantry_staple', true)
+            ->where('checklistItems.0.pantry_staple_ids', [$garlicStaple->id])
             ->where('checklistItems.1.ingredient', '1 cup soy sauce')
             ->where('checklistItems.1.in_pantry_staple', false)
+            ->where('checklistItems.1.pantry_staple_ids', [])
+        );
+});
+
+test('marking matched pantry staples out of stock removes them from the pantry match', function () {
+    $user = User::factory()->create();
+    $recipe = createPlanningRecipe([
+        'name' => 'Garlic Noodles',
+        'ingredients' => ['4 garlic cloves'],
+    ]);
+
+    $garlicStaple = PantryStaple::create(['user_id' => $user->id, 'name' => 'garlic', 'is_in_stock' => true]);
+
+    $mealPlan = MealPlan::create([
+        'user_id' => $user->id,
+        'name' => 'Week 1',
+        'week_start' => now(),
+        'week_end' => now()->addDays(7),
+    ]);
+
+    $mealPlan->recipes()->create([
+        'recipe_id' => $recipe->id,
+        'recipe_name' => $recipe->name,
+        'recipe_category' => $recipe->category,
+        'cook_time' => '20 min',
+        'ingredients' => $recipe->ingredients,
+    ]);
+
+    $this
+        ->actingAs($user)
+        ->patch('/meal-planning/pantry/staples/mark-out', [
+            'staple_ids' => [$garlicStaple->id],
+        ])
+        ->assertRedirect();
+
+    expect($garlicStaple->refresh()->is_in_stock)->toBeFalse();
+
+    $this
+        ->actingAs($user)
+        ->get("/meal-planning/list/{$mealPlan->id}")
+        ->assertInertia(fn ($page) => $page
+            ->where('checklistItems.0.in_pantry_staple', false)
         );
 });
 

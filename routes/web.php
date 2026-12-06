@@ -38,6 +38,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/', [PantryAssistantController::class, 'suggest'])->name('meal-planning.pantry.suggest');
             Route::post('/add-to-meal-plan', [PantryAssistantController::class, 'addToMealPlan'])->name('meal-planning.pantry.add-to-meal-plan');
             Route::post('/staples', [PantryAssistantController::class, 'storeStaple'])->name('meal-planning.pantry.staples.store');
+            Route::patch('/staples/mark-out', [PantryAssistantController::class, 'markStaplesOutOfStock'])->name('meal-planning.pantry.staples.mark-out');
             Route::patch('/staples/{pantryStaple}', [PantryAssistantController::class, 'updateStaple'])->name('meal-planning.pantry.staples.update');
             Route::delete('/staples/{pantryStaple}', [PantryAssistantController::class, 'destroyStaple'])->name('meal-planning.pantry.staples.destroy');
         });

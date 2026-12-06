@@ -153,6 +153,23 @@ class PantryAssistantController extends Controller
         return redirect()->route('meal-planning.pantry', $this->pantryRedirectParams($validated));
     }
 
+    public function markStaplesOutOfStock(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'staple_ids' => ['required', 'array', 'min:1'],
+            'staple_ids.*' => ['integer'],
+        ]);
+
+        $pantryMemberIds = $this->resolvePantryMemberIds($request);
+
+        PantryStaple::query()
+            ->whereIn('id', $validated['staple_ids'])
+            ->whereIn('user_id', $pantryMemberIds->all(), 'and', false)
+            ->update(['is_in_stock' => false]);
+
+        return redirect()->back();
+    }
+
     public function destroyStaple(Request $request, PantryStaple $pantryStaple): RedirectResponse
     {
         $pantryMemberIds = $this->resolvePantryMemberIds($request);

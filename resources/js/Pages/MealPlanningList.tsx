@@ -22,12 +22,14 @@ type ChecklistItem = {
     min_quantity: number | null;
     max_quantity: number | null;
     in_pantry_staple: boolean;
+    pantry_staple_ids: number[];
 };
 
 type CombinedChecklistGroup = {
     combine_key: string;
     itemIds: number[];
     stapleItemIds: number[];
+    stapleIds: number[];
     name: string;
     unit: string | null;
     quantity: number | null;
@@ -60,12 +62,24 @@ function combinedGroupLabel(group: CombinedChecklistGroup): string {
     return parts.join(" ");
 }
 
+function getInitialCombinedSubTab(): "need" | "pantry" {
+    if (typeof window === "undefined") {
+        return "need";
+    }
+
+    return new URLSearchParams(window.location.search).get("tab") ===
+        "pantry"
+        ? "pantry"
+        : "need";
+}
+
 function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
     const groups = new Map<
         string,
         {
             itemIds: number[];
             stapleItemIds: number[];
+            stapleIds: Set<number>;
             name: string;
             unit: string | null;
             quantity: number | null;
@@ -82,6 +96,7 @@ function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
             groups.set(item.combine_key, {
                 itemIds: [item.id],
                 stapleItemIds: item.in_pantry_staple ? [item.id] : [],
+                stapleIds: new Set(item.pantry_staple_ids),
                 name: item.name,
                 unit: item.unit,
                 quantity: item.quantity,
@@ -96,6 +111,9 @@ function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
         existing.itemIds.push(item.id);
         if (item.in_pantry_staple) {
             existing.stapleItemIds.push(item.id);
+        }
+        for (const stapleId of item.pantry_staple_ids) {
+            existing.stapleIds.add(stapleId);
         }
         existing.recipeNames.add(item.recipe_name);
         existing.quantity =
@@ -116,6 +134,7 @@ function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
         combine_key,
         itemIds: group.itemIds,
         stapleItemIds: group.stapleItemIds,
+        stapleIds: Array.from(group.stapleIds),
         name: group.name,
         unit: group.unit,
         quantity: group.quantity,
@@ -158,9 +177,9 @@ export default function MealPlanningList({
     const [viewMode, setViewMode] = useState<"combined" | "by-meal">(
         mealPlan.checklist_view_mode ?? "combined",
     );
-    const [combinedSubTab, setCombinedSubTab] = useState<"need" | "pantry">(
-        "need",
-    );
+    const [combinedSubTab, setCombinedSubTabState] = useState<
+        "need" | "pantry"
+    >(getInitialCombinedSubTab);
     const [expandedPantryGroups, setExpandedPantryGroups] = useState<
         Set<number>
     >(new Set());
@@ -306,6 +325,28 @@ export default function MealPlanningList({
 
             return nextPantry;
         });
+    }
+
+    function markStaplesOutOfStock(stapleIds: number[]) {
+        router.patch(
+            route("meal-planning.pantry.staples.mark-out"),
+            { staple_ids: stapleIds },
+            { preserveState: true, preserveScroll: true },
+        );
+    }
+
+    function setCombinedSubTab(tab: "need" | "pantry") {
+        setCombinedSubTabState(tab);
+
+        const url = new URL(window.location.href);
+
+        if (tab === "need") {
+            url.searchParams.delete("tab");
+        } else {
+            url.searchParams.set("tab", tab);
+        }
+
+        window.history.replaceState(window.history.state, "", url.toString());
     }
 
     function togglePantryGroupExpanded(recipeId: number) {
@@ -632,6 +673,9 @@ export default function MealPlanningList({
                                                     onMoveToShopping={
                                                         removeFromPantry
                                                     }
+                                                    onMarkOut={
+                                                        markStaplesOutOfStock
+                                                    }
                                                 />
                                             );
                                         })}
@@ -953,10 +997,12 @@ function CombinedPantryRow({
     group,
     manualRemovableIds,
     onMoveToShopping,
+    onMarkOut,
 }: {
     group: CombinedChecklistGroup;
     manualRemovableIds: number[];
     onMoveToShopping: (itemIds: number[]) => void;
+    onMarkOut: (stapleIds: number[]) => void;
 }) {
     const testId = group.itemIds[0];
 
@@ -979,16 +1025,29 @@ function CombinedPantryRow({
                 </span>
             </div>
 
-            {manualRemovableIds.length > 0 && (
-                <button
-                    type="button"
-                    onClick={() => onMoveToShopping(manualRemovableIds)}
-                    className="rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
-                    data-testid={`meal-planning-pantry-item-restore-${testId}`}
-                >
-                    Move to shopping list
-                </button>
-            )}
+            <div className="flex items-center gap-2">
+                {group.stapleIds.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => onMarkOut(group.stapleIds)}
+                        className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
+                        data-testid={`meal-planning-pantry-item-out-${testId}`}
+                    >
+                        I'm out
+                    </button>
+                )}
+
+                {manualRemovableIds.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => onMoveToShopping(manualRemovableIds)}
+                        className="rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+                        data-testid={`meal-planning-pantry-item-restore-${testId}`}
+                    >
+                        Move to shopping list
+                    </button>
+                )}
+            </div>
         </li>
     );
 }
