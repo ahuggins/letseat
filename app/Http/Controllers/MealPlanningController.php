@@ -83,6 +83,53 @@ class MealPlanningController extends Controller
     {
         $this->assertMealPlanAccess($request, $mealPlan);
 
+        $planRecipes = $this->loadPlanRecipes($mealPlan);
+        $selectedIds = $planRecipes->pluck('id')->values();
+        $checklistItems = $this->buildChecklistItems($request, $planRecipes);
+
+        return Inertia::render('MealPlanningList', [
+            'mealPlan' => [
+                'id' => $mealPlan->id,
+                'user_id' => $mealPlan->user_id,
+                'owner_name' => $mealPlan->user?->name,
+                'is_shared' => (int) $mealPlan->user_id !== (int) $request->user()->id,
+                'name' => $mealPlan->name,
+                'week_start' => $mealPlan->week_start?->toDateString(),
+                'week_end' => $mealPlan->week_end?->toDateString(),
+                'created_at' => $mealPlan->created_at,
+                'checked_item_ids' => $mealPlan->checked_item_ids ?? [],
+                'pantry_item_ids' => $mealPlan->pantry_item_ids ?? [],
+                'checklist_view_mode' => $mealPlan->checklist_view_mode ?? 'combined',
+            ],
+            'selectedIds' => $selectedIds,
+            'planRecipes' => $planRecipes,
+            'checklistItems' => $checklistItems,
+        ]);
+    }
+
+    public function shoppingChecklist(Request $request, MealPlan $mealPlan): Response
+    {
+        $this->assertMealPlanAccess($request, $mealPlan);
+
+        $planRecipes = $this->loadPlanRecipes($mealPlan);
+        $checklistItems = $this->buildChecklistItems($request, $planRecipes);
+
+        return Inertia::render('MealPlanningChecklist', [
+            'mealPlan' => [
+                'id' => $mealPlan->id,
+                'name' => $mealPlan->name,
+                'week_start' => $mealPlan->week_start?->toDateString(),
+                'week_end' => $mealPlan->week_end?->toDateString(),
+                'checked_item_ids' => $mealPlan->checked_item_ids ?? [],
+                'pantry_item_ids' => $mealPlan->pantry_item_ids ?? [],
+                'checklist_view_mode' => $mealPlan->checklist_view_mode ?? 'combined',
+            ],
+            'checklistItems' => $checklistItems,
+        ]);
+    }
+
+    private function loadPlanRecipes(MealPlan $mealPlan): Collection
+    {
         $planRecipes = $mealPlan->recipes()
             ->orderBy('id')
             ->get();
@@ -91,7 +138,7 @@ class MealPlanningController extends Controller
             ->whereIn('id', $planRecipes->pluck('recipe_id')->all(), 'and', false)
             ->pluck('slug', 'id');
 
-        $planRecipes = $planRecipes
+        return $planRecipes
             ->map(function ($recipe) {
                 return [
                     'id' => $recipe->recipe_id,
@@ -108,14 +155,13 @@ class MealPlanningController extends Controller
                 return $recipe;
             })
             ->values();
+    }
 
-        $selectedIds = $planRecipes
-            ->pluck('id')
-            ->values();
-
+    private function buildChecklistItems(Request $request, Collection $planRecipes): Collection
+    {
         $inStockStaples = $this->resolveNormalizedInStockStaples($request);
 
-        $checklistItems = $planRecipes
+        return $planRecipes
             ->flatMap(function (array $recipe) {
                 return collect($recipe['ingredients'])->map(function (string $ingredient) use ($recipe) {
                     $parsed = IngredientParser::parse($ingredient);
@@ -144,25 +190,6 @@ class MealPlanningController extends Controller
                     'pantry_staple_ids' => $stapleIds,
                 ];
             });
-
-        return Inertia::render('MealPlanningList', [
-            'mealPlan' => [
-                'id' => $mealPlan->id,
-                'user_id' => $mealPlan->user_id,
-                'owner_name' => $mealPlan->user?->name,
-                'is_shared' => (int) $mealPlan->user_id !== (int) $request->user()->id,
-                'name' => $mealPlan->name,
-                'week_start' => $mealPlan->week_start?->toDateString(),
-                'week_end' => $mealPlan->week_end?->toDateString(),
-                'created_at' => $mealPlan->created_at,
-                'checked_item_ids' => $mealPlan->checked_item_ids ?? [],
-                'pantry_item_ids' => $mealPlan->pantry_item_ids ?? [],
-                'checklist_view_mode' => $mealPlan->checklist_view_mode ?? 'combined',
-            ],
-            'selectedIds' => $selectedIds,
-            'planRecipes' => $planRecipes,
-            'checklistItems' => $checklistItems,
-        ]);
     }
 
     public function edit(Request $request, MealPlan $mealPlan): Response

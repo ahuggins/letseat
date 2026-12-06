@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
 import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
+import {
+    type ChecklistItem,
+    type CombinedChecklistGroup,
+    buildCombinedGroups,
+    combinedGroupLabel,
+} from "@/utils/mealPlanningChecklist";
 
 type PlannedRecipe = {
     id: number;
@@ -9,130 +15,6 @@ type PlannedRecipe = {
     name: string;
     category: string;
 };
-
-type ChecklistItem = {
-    id: number;
-    ingredient: string;
-    recipe_id: number;
-    recipe_name: string;
-    combine_key: string;
-    name: string;
-    unit: string | null;
-    quantity: number | null;
-    min_quantity: number | null;
-    max_quantity: number | null;
-    in_pantry_staple: boolean;
-    pantry_staple_ids: number[];
-};
-
-type CombinedChecklistGroup = {
-    combine_key: string;
-    itemIds: number[];
-    stapleItemIds: number[];
-    stapleIds: number[];
-    name: string;
-    unit: string | null;
-    quantity: number | null;
-    minQuantity: number | null;
-    maxQuantity: number | null;
-    recipeNames: string[];
-    inPantryStaple: boolean;
-};
-
-function formatQuantity(quantity: number): string {
-    return Number.isInteger(quantity)
-        ? String(quantity)
-        : quantity.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-}
-
-function combinedGroupLabel(group: CombinedChecklistGroup): string {
-    let amount: string | null = null;
-
-    if (group.minQuantity !== null && group.maxQuantity !== null) {
-        amount =
-            group.minQuantity === group.maxQuantity
-                ? formatQuantity(group.minQuantity)
-                : `${formatQuantity(group.minQuantity)}-${formatQuantity(group.maxQuantity)}`;
-    } else if (group.quantity !== null) {
-        amount = formatQuantity(group.quantity);
-    }
-
-    const parts = [amount, group.unit, group.name].filter(Boolean);
-
-    return parts.join(" ");
-}
-
-function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
-    const groups = new Map<
-        string,
-        {
-            itemIds: number[];
-            stapleItemIds: number[];
-            stapleIds: Set<number>;
-            name: string;
-            unit: string | null;
-            quantity: number | null;
-            minQuantity: number | null;
-            maxQuantity: number | null;
-            recipeNames: Set<string>;
-        }
-    >();
-
-    for (const item of items) {
-        const existing = groups.get(item.combine_key);
-
-        if (!existing) {
-            groups.set(item.combine_key, {
-                itemIds: [item.id],
-                stapleItemIds: item.in_pantry_staple ? [item.id] : [],
-                stapleIds: new Set(item.pantry_staple_ids),
-                name: item.name,
-                unit: item.unit,
-                quantity: item.quantity,
-                minQuantity: item.min_quantity,
-                maxQuantity: item.max_quantity,
-                recipeNames: new Set([item.recipe_name]),
-            });
-
-            continue;
-        }
-
-        existing.itemIds.push(item.id);
-        if (item.in_pantry_staple) {
-            existing.stapleItemIds.push(item.id);
-        }
-        for (const stapleId of item.pantry_staple_ids) {
-            existing.stapleIds.add(stapleId);
-        }
-        existing.recipeNames.add(item.recipe_name);
-        existing.quantity =
-            existing.quantity === null || item.quantity === null
-                ? null
-                : existing.quantity + item.quantity;
-        existing.minQuantity =
-            existing.minQuantity === null || item.min_quantity === null
-                ? null
-                : existing.minQuantity + item.min_quantity;
-        existing.maxQuantity =
-            existing.maxQuantity === null || item.max_quantity === null
-                ? null
-                : existing.maxQuantity + item.max_quantity;
-    }
-
-    return Array.from(groups.entries()).map(([combine_key, group]) => ({
-        combine_key,
-        itemIds: group.itemIds,
-        stapleItemIds: group.stapleItemIds,
-        stapleIds: Array.from(group.stapleIds),
-        name: group.name,
-        unit: group.unit,
-        quantity: group.quantity,
-        minQuantity: group.minQuantity,
-        maxQuantity: group.maxQuantity,
-        recipeNames: Array.from(group.recipeNames),
-        inPantryStaple: group.stapleItemIds.length > 0,
-    }));
-}
 
 export default function MealPlanningList({
     auth,
@@ -546,9 +428,21 @@ export default function MealPlanningList({
                                 <div
                                     data-testid="meal-planning-combined-need-column"
                                 >
-                                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-red-700/80">
-                                        Need ({neededItems.length})
-                                    </h3>
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-red-700/80">
+                                            Need ({neededItems.length})
+                                        </h3>
+                                        <Link
+                                            href={route(
+                                                "meal-planning.list.checklist",
+                                                mealPlan.id,
+                                            )}
+                                            className="text-xs font-medium text-red-700 underline decoration-red-300 underline-offset-4 hover:text-red-900"
+                                            data-testid="meal-planning-view-checklist-link"
+                                        >
+                                            View checklist
+                                        </Link>
+                                    </div>
 
                                     {combinedNeedGroups.length ? (
                                         <ul

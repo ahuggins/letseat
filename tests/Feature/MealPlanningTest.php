@@ -197,6 +197,59 @@ test('viewing a meal plan list shows its recipes and checklist items', function 
         );
 });
 
+test('the standalone shopping checklist page lists needed items for the meal plan', function () {
+    $user = User::factory()->create();
+    $recipe = createPlanningRecipe([
+        'name' => 'Taco Night',
+        'ingredients' => ['ground beef', 'taco shells'],
+    ]);
+
+    $mealPlan = MealPlan::create([
+        'user_id' => $user->id,
+        'name' => 'Week 1',
+        'week_start' => now(),
+        'week_end' => now()->addDays(7),
+    ]);
+
+    $mealPlan->recipes()->create([
+        'recipe_id' => $recipe->id,
+        'recipe_name' => $recipe->name,
+        'recipe_category' => $recipe->category,
+        'cook_time' => '20 min',
+        'ingredients' => $recipe->ingredients,
+    ]);
+
+    $response = $this
+        ->actingAs($user)
+        ->get("/meal-planning/list/{$mealPlan->id}/checklist");
+
+    $response
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('MealPlanningChecklist')
+            ->where('mealPlan.id', $mealPlan->id)
+            ->has('checklistItems', 2)
+        );
+});
+
+test('a user without access cannot view another users shopping checklist', function () {
+    $owner = User::factory()->create();
+    $stranger = User::factory()->create();
+
+    $mealPlan = MealPlan::create([
+        'user_id' => $owner->id,
+        'name' => 'Week 1',
+        'week_start' => now(),
+        'week_end' => now()->addDays(7),
+    ]);
+
+    $response = $this
+        ->actingAs($stranger)
+        ->get("/meal-planning/list/{$mealPlan->id}/checklist");
+
+    $response->assertForbidden();
+});
+
 test('checklist items flag ingredients that match an in-stock pantry staple', function () {
     $user = User::factory()->create();
     $recipe = createPlanningRecipe([

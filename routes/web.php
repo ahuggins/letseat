@@ -45,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('/previous', [MealPlanningController::class, 'previous'])->name('meal-planning.previous');
         Route::get('/list/{mealPlan}', [MealPlanningController::class, 'list'])->name('meal-planning.list');
+        Route::get('/list/{mealPlan}/checklist', [MealPlanningController::class, 'shoppingChecklist'])->name('meal-planning.list.checklist');
         Route::get('/{mealPlan}/edit', [MealPlanningController::class, 'edit'])->name('meal-planning.edit');
     });
 });
