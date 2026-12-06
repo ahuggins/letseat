@@ -5,6 +5,7 @@ import AddedBy from "@/Components/Recipe/AddedBy";
 import CommentIcon from "@/Components/Icons/CommentIcon";
 import Pagination from "./Pagination";
 import ApplicationLogo from "@/Components/ApplicationLogo";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 export default function Recipes({
     auth,
@@ -254,6 +255,7 @@ function RecipePreview({ recipe }: any) {
     const [imageFailed, setImageFailed] = useState(false);
     const category = normalizeCategory(recipe.category) || "Uncategorized";
     const recipeName = decodeHtmlEntities(recipe.name ?? "Untitled recipe");
+    const recipeDescription = decodeHtmlEntities(recipe.description ?? "");
     const hasImage = Boolean(recipe.image) && !imageFailed;
     const isFavorited = Boolean(recipe.is_favorited);
     const isMade = Boolean(recipe.is_made);
@@ -380,7 +382,7 @@ function RecipePreview({ recipe }: any) {
                         </Link>
                     </h3>
                     <div className="mt-2 text-sm text-zinc-600">
-                        {recipe.description}
+                        {recipeDescription}
                     </div>
                 </div>
 
@@ -415,15 +417,6 @@ function normalizeCategory(value: any): string {
     }
 
     return "";
-}
-
-function decodeHtmlEntities(value: string): string {
-    return value
-        .replace(/&amp;/gi, "&")
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;/gi, "'")
-        .replace(/&lt;/gi, "<")
-        .replace(/&gt;/gi, ">");
 }
 
 function getContent(recipe: any): any {

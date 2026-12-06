@@ -7,6 +7,7 @@ import CommentIcon from "@/Components/Icons/CommentIcon";
 import { formatRecipe } from "./recipe-functions";
 import Pagination from "./Pagination";
 import ApplicationLogo from "@/Components/ApplicationLogo";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 export default function Recipes({
     auth,
@@ -91,6 +92,10 @@ function SearchPreview({ recipe }: any) {
 
     const imageUrl = getImageUrl(jsonRecipe);
     const category = normalizeCategory(recipe.category) || "Uncategorized";
+    const recipeName = decodeHtmlEntities(recipe.name ?? "Untitled recipe");
+    const recipeDescription = decodeHtmlEntities(
+        description || recipe.description || "",
+    );
     const commentCount = recipe.comments?.length ?? 0;
 
     return (
@@ -103,7 +108,7 @@ function SearchPreview({ recipe }: any) {
                     <Link href={recipeLink}>
                         <img
                             src={imageUrl}
-                            alt={recipe.name}
+                                alt={recipeName}
                             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                     </Link>
@@ -124,7 +129,7 @@ function SearchPreview({ recipe }: any) {
                             className="text-inherit"
                             target="_blank"
                         >
-                            {recipe.name}
+                            {recipeName}
                         </Link>
                     </h3>
                     <ExternalLinkRow
@@ -133,7 +138,7 @@ function SearchPreview({ recipe }: any) {
                         originalLink={originalLink}
                     />
                     <div className="mt-2 text-sm text-zinc-600">
-                        {description || recipe.description}
+                        {recipeDescription}
                     </div>
                 </div>
 
@@ -151,7 +156,7 @@ function SearchPreview({ recipe }: any) {
 
 function normalizeCategory(value: any): string {
     if (typeof value === "string") {
-        return value.split(",")[0]?.trim() ?? "";
+        return decodeHtmlEntities(value.split(",")[0]?.trim() ?? "");
     }
 
     return "";

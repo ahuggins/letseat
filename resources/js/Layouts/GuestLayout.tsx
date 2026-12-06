@@ -1,6 +1,7 @@
 import ApplicationLogo from "@/Components/ApplicationLogo";
 import { Link } from "@inertiajs/react";
 import { PropsWithChildren } from "react";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 type FeaturedRecipe = {
     id: number;
@@ -12,6 +13,10 @@ export default function Guest({
     children,
     featuredRecipe,
 }: PropsWithChildren<{ featuredRecipe?: FeaturedRecipe | null }>) {
+    const featuredRecipeName = featuredRecipe
+        ? decodeHtmlEntities(featuredRecipe.name)
+        : "";
+
     return (
         <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-red-100 via-rose-50 to-zinc-100 px-4 py-8 sm:py-10">
             <div className="pointer-events-none absolute -left-20 top-10 h-52 w-52 rounded-full bg-red-200/60 blur-3xl" />
@@ -24,7 +29,7 @@ export default function Guest({
                             <>
                                 <img
                                     src={featuredRecipe.image}
-                                    alt={featuredRecipe.name}
+                                    alt={featuredRecipeName}
                                     className="absolute inset-0 h-full w-full object-cover"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-br from-zinc-900/65 via-zinc-800/45 to-red-900/35" />
@@ -34,7 +39,7 @@ export default function Guest({
                                         Featured Recipe
                                     </p>
                                     <p className="max-w-md font-serif text-3xl font-semibold leading-tight">
-                                        {featuredRecipe.name}
+                                        {featuredRecipeName}
                                     </p>
                                 </div>
                             </>
@@ -48,7 +53,7 @@ export default function Guest({
                             <div className="relative -mx-6 -mt-6 mb-6 h-44 overflow-hidden sm:-mx-10 sm:-mt-10 lg:hidden">
                                 <img
                                     src={featuredRecipe.image}
-                                    alt={featuredRecipe.name}
+                                    alt={featuredRecipeName}
                                     className="h-full w-full object-cover"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-zinc-900/60 via-zinc-900/20 to-transparent" />
@@ -57,7 +62,7 @@ export default function Guest({
                                         Featured Recipe
                                     </p>
                                     <p className="line-clamp-2 font-serif text-lg font-semibold leading-tight">
-                                        {featuredRecipe.name}
+                                        {featuredRecipeName}
                                     </p>
                                 </div>
                             </div>

@@ -9,10 +9,12 @@ import Nutrition from "@/Components/Recipe/Nutrition";
 import BackIcon from "@/Components/Icons/BackIcon";
 import AddedBy from "@/Components/Recipe/AddedBy";
 import ApplicationLogo from "@/Components/ApplicationLogo";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 export default function Recipe({
     auth,
     recipe,
+    pantryInStockItems = [],
     privateNotes = [],
     sharedNotes = [],
     isSharingNotes = false,
@@ -21,12 +23,35 @@ export default function Recipe({
     const [isCookModeEnabled, setIsCookModeEnabled] = useState(false);
     const [cookModeMessage, setCookModeMessage] = useState("");
     const [isMade, setIsMade] = useState(Boolean(recipe?.is_made));
+    const [isInCurrentMealPlan, setIsInCurrentMealPlan] = useState(
+        Boolean(recipe?.is_in_current_meal_plan),
+    );
+    const [isAddingToMealPlan, setIsAddingToMealPlan] = useState(false);
 
     const recipeName = decodeHtmlEntities(recipe.name || "");
     const ingredients = Array.isArray(recipe.ingredients)
         ? recipe.ingredients
         : [];
+    const normalizedPantryTerms = Array.isArray(pantryInStockItems)
+        ? pantryInStockItems
+              .map((item) => normalizeIngredientTerm(String(item)))
+              .filter(Boolean)
+        : [];
     const category = normalizeCategory(recipe.category);
+
+    function isIngredientInPantry(ingredient: string): boolean {
+        const normalizedIngredient = normalizeIngredientTerm(ingredient);
+
+        if (!normalizedIngredient) {
+            return false;
+        }
+
+        return normalizedPantryTerms.some(
+            (term) =>
+                normalizedIngredient.includes(term) ||
+                term.includes(normalizedIngredient),
+        );
+    }
 
     useEffect(() => {
         let cancelled = false;
@@ -141,6 +166,25 @@ export default function Recipe({
         );
     }
 
+    function addToCurrentMealPlan() {
+        if (isInCurrentMealPlan || isAddingToMealPlan) {
+            return;
+        }
+
+        router.post(
+            route("recipes.add-to-current-meal-plan", recipe.id),
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setIsAddingToMealPlan(true),
+                onFinish: () => setIsAddingToMealPlan(false),
+                onSuccess: () => setIsInCurrentMealPlan(true),
+            },
+        );
+    }
+
     return (
         <AuthenticatedLayout
             user={auth.user}
@@ -169,6 +213,20 @@ export default function Recipe({
                         </Link>
 
                         <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={addToCurrentMealPlan}
+                                disabled={isInCurrentMealPlan || isAddingToMealPlan}
+                                data-testid="recipe-add-to-meal-plan"
+                                className="inline-flex items-center gap-2 rounded-full border border-red-300/80 bg-white/85 px-3 py-1.5 text-sm font-medium text-red-700 shadow-sm backdrop-blur transition-colors hover:bg-red-50 hover:text-red-900 disabled:cursor-not-allowed disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-500"
+                            >
+                                {isInCurrentMealPlan
+                                    ? "Added to current plan"
+                                    : isAddingToMealPlan
+                                      ? "Adding to current plan..."
+                                      : "Add to current plan"}
+                            </button>
+
                             <button
                                 type="button"
                                 onClick={toggleMade}
@@ -289,7 +347,37 @@ export default function Recipe({
                                                 className="mt-4 space-y-2 text-zinc-700"
                                                 data-testid="recipe-ingredients-list"
                                             >
-                                                {ingredients.map(toLiElement)}
+                                                {ingredients.map(
+                                                    (item: any, index: any) => {
+                                                        const ingredientText =
+                                                            String(item);
+                                                        const isInPantry =
+                                                            isIngredientInPantry(
+                                                                ingredientText,
+                                                            );
+
+                                                        return (
+                                                            <li
+                                                                key={index}
+                                                                className="flex items-start justify-between gap-3"
+                                                            >
+                                                                <div className="flex items-start gap-2">
+                                                                    <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
+                                                                    <span>
+                                                                        {
+                                                                            ingredientText
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                                {isInPantry ? (
+                                                                    <span className="inline-flex flex-shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                                                        In pantry
+                                                                    </span>
+                                                                ) : null}
+                                                            </li>
+                                                        );
+                                                    },
+                                                )}
                                             </ul>
                                         ) : (
                                             <p className="mt-4 text-sm text-zinc-500">
@@ -355,17 +443,6 @@ export default function Recipe({
     );
 }
 
-function decodeHtmlEntities(value: string): string {
-    if (!value || typeof document === "undefined") {
-        return value;
-    }
-
-    const textarea = document.createElement("textarea");
-    textarea.innerHTML = value;
-
-    return textarea.value;
-}
-
 function RecipeImage({ image, name }: { image: any; name: string }) {
     if (image) {
         return (
@@ -380,13 +457,18 @@ function RecipeImage({ image, name }: { image: any; name: string }) {
     return <ApplicationLogo color="red" size="w-full" />;
 }
 
-function toLiElement(item: any, index: any) {
-    return (
-        <li key={index} className="flex items-start gap-2">
-            <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
-            {item}
-        </li>
-    );
+function normalizeIngredientTerm(value: string): string {
+    return value
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/^\s*\d+[\d\s\/\.-]*/, " ")
+        .replace(
+            /\b(cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|ml|l|clove|cloves|slice|slices|can|cans|package|packages|pinch|bunch)\b/g,
+            " ",
+        )
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 }
 
 function Comment({ comment }: any) {

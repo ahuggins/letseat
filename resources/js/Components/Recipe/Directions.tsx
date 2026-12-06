@@ -1,3 +1,5 @@
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
+
 export default function Directions({ recipe }: any) {
     const directions = recipe?.directions || {};
 
@@ -11,7 +13,7 @@ export default function Directions({ recipe }: any) {
                             className="py-3 leading-7 text-zinc-700"
                             data-testid={`directions-step-${key}`}
                         >
-                            {directions[key]}
+                            {decodeHtmlEntities(directions[key])}
                         </p>
                     );
                 }
@@ -23,7 +25,7 @@ export default function Directions({ recipe }: any) {
                         data-testid={`directions-section-${key}`}
                     >
                         <h3 className="font-serif text-xl font-semibold text-zinc-900">
-                            {key}
+                            {decodeHtmlEntities(key)}
                         </h3>
                         {Array.isArray(directions[key]) ? (
                             <ol
@@ -37,7 +39,7 @@ export default function Directions({ recipe }: any) {
                                             className="leading-7"
                                             data-testid={`directions-list-item-${key}-${index}`}
                                         >
-                                            {d}
+                                            {decodeHtmlEntities(d)}
                                         </li>
                                     );
                                 })}
@@ -47,7 +49,7 @@ export default function Directions({ recipe }: any) {
                                 className="mt-2 leading-7 text-zinc-700"
                                 data-testid={`directions-text-${key}`}
                             >
-                                {directions[key]}
+                                {decodeHtmlEntities(directions[key])}
                             </p>
                         )}
                     </div>
