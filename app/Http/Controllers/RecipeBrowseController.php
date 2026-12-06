@@ -258,7 +258,7 @@ class RecipeBrowseController extends Controller
 
         $recipes = $recipesQuery
             ->orderBy('created_at', 'desc')
-            ->paginate()
+            ->paginate(24)
             ->withQueryString();
 
         $categories = (clone $baseQuery)
