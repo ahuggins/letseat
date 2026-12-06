@@ -87,4 +87,20 @@ describe("IngredientsNutritionTabs", () => {
             screen.getByText("Nutrition info unavailable.")
         ).toBeInTheDocument();
     });
+
+    it("shows a message when nutrition is undefined", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={[]}
+                isIngredientInPantry={() => false}
+                recipe={{}}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId("recipe-tab-nutrition"));
+
+        expect(
+            screen.getByText("Nutrition info unavailable.")
+        ).toBeInTheDocument();
+    });
 });

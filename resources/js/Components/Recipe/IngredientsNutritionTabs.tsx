@@ -94,7 +94,7 @@ export default function IngredientsNutritionTabs({
                 </div>
             ) : (
                 <div data-testid="recipe-nutrition-section">
-                    {recipe.nutrition !== "" ? (
+                    {recipe.nutrition ? (
                         <Nutrition recipe={recipe} />
                     ) : (
                         <p className="text-sm text-zinc-500">
