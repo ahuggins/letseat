@@ -24,6 +24,6 @@ class CommentController extends Controller
 
         $entity->commentAsUser($user, (string) $request->comment);
 
-        return redirect($request->headers->get('referer'));
+        return redirect()->back();
     }
 }
