@@ -123,3 +123,26 @@ export function buildCombinedGroups(
         inPantryStaple: group.stapleItemIds.length > 0,
     }));
 }
+
+export function isGroupChecked(
+    itemIds: number[],
+    checkedItemIds: number[],
+): boolean {
+    return itemIds.every((id) => checkedItemIds.includes(id));
+}
+
+/**
+ * Stable-sorts groups so checked ones drop to the bottom, while preserving
+ * the original relative order within the unchecked and checked buckets.
+ */
+export function sortGroupsCheckedLast(
+    groups: CombinedChecklistGroup[],
+    checkedItemIds: number[],
+): CombinedChecklistGroup[] {
+    return [...groups].sort((a, b) => {
+        const aChecked = isGroupChecked(a.itemIds, checkedItemIds) ? 1 : 0;
+        const bChecked = isGroupChecked(b.itemIds, checkedItemIds) ? 1 : 0;
+
+        return aChecked - bChecked;
+    });
+}

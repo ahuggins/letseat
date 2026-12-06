@@ -5,6 +5,7 @@ import {
     type ChecklistItem,
     buildCombinedGroups,
     combinedGroupLabel,
+    sortGroupsCheckedLast,
 } from "@/utils/mealPlanningChecklist";
 
 export default function MealPlanningChecklist({
@@ -45,17 +46,10 @@ export default function MealPlanningChecklist({
         [neededItems],
     );
 
-    const sortedGroups = useMemo(() => {
-        const isGroupChecked = (itemIds: number[]) =>
-            itemIds.every((id) => checkedItems.includes(id));
-
-        return [...groups].sort((a, b) => {
-            const aChecked = isGroupChecked(a.itemIds) ? 1 : 0;
-            const bChecked = isGroupChecked(b.itemIds) ? 1 : 0;
-
-            return aChecked - bChecked;
-        });
-    }, [groups, checkedItems]);
+    const sortedGroups = useMemo(
+        () => sortGroupsCheckedLast(groups, checkedItems),
+        [groups, checkedItems],
+    );
 
     function toggleGroupChecked(itemIds: number[]) {
         setCheckedItems((prev) => {
