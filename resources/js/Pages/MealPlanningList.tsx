@@ -62,17 +62,6 @@ function combinedGroupLabel(group: CombinedChecklistGroup): string {
     return parts.join(" ");
 }
 
-function getInitialCombinedSubTab(): "need" | "pantry" {
-    if (typeof window === "undefined") {
-        return "need";
-    }
-
-    return new URLSearchParams(window.location.search).get("tab") ===
-        "pantry"
-        ? "pantry"
-        : "need";
-}
-
 function buildCombinedGroups(items: ChecklistItem[]): CombinedChecklistGroup[] {
     const groups = new Map<
         string,
@@ -177,9 +166,6 @@ export default function MealPlanningList({
     const [viewMode, setViewMode] = useState<"combined" | "by-meal">(
         mealPlan.checklist_view_mode ?? "combined",
     );
-    const [combinedSubTab, setCombinedSubTabState] = useState<
-        "need" | "pantry"
-    >(getInitialCombinedSubTab);
     const [expandedPantryGroups, setExpandedPantryGroups] = useState<
         Set<number>
     >(new Set());
@@ -333,20 +319,6 @@ export default function MealPlanningList({
             { staple_ids: stapleIds },
             { preserveState: true, preserveScroll: true },
         );
-    }
-
-    function setCombinedSubTab(tab: "need" | "pantry") {
-        setCombinedSubTabState(tab);
-
-        const url = new URL(window.location.href);
-
-        if (tab === "need") {
-            url.searchParams.delete("tab");
-        } else {
-            url.searchParams.set("tab", tab);
-        }
-
-        window.history.replaceState(window.history.state, "", url.toString());
     }
 
     function togglePantryGroupExpanded(recipeId: number) {
@@ -567,43 +539,18 @@ export default function MealPlanningList({
                         </div>
 
                         {viewMode === "combined" ? (
-                            <>
+                            <div
+                                className="grid grid-cols-1 gap-6 md:grid-cols-2"
+                                data-testid="meal-planning-combined-columns"
+                            >
                                 <div
-                                    className="mb-4 inline-flex rounded-full border border-zinc-200 bg-white p-1"
-                                    data-testid="meal-planning-combined-sub-tabs"
+                                    data-testid="meal-planning-combined-need-column"
                                 >
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setCombinedSubTab("need")
-                                        }
-                                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                                            combinedSubTab === "need"
-                                                ? "bg-red-50 text-red-800"
-                                                : "text-zinc-600 hover:bg-zinc-50"
-                                        }`}
-                                        data-testid="meal-planning-combined-tab-need"
-                                    >
+                                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-red-700/80">
                                         Need ({neededItems.length})
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setCombinedSubTab("pantry")
-                                        }
-                                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                                            combinedSubTab === "pantry"
-                                                ? "bg-red-50 text-red-800"
-                                                : "text-zinc-600 hover:bg-zinc-50"
-                                        }`}
-                                        data-testid="meal-planning-combined-tab-pantry"
-                                    >
-                                        Pantry ({pantryMatchedItems.length})
-                                    </button>
-                                </div>
+                                    </h3>
 
-                                {combinedSubTab === "need" ? (
-                                    combinedNeedGroups.length ? (
+                                    {combinedNeedGroups.length ? (
                                         <ul
                                             className="space-y-2"
                                             data-testid="meal-planning-checklist-items"
@@ -645,50 +592,64 @@ export default function MealPlanningList({
                                         >
                                             No shopping items left.
                                         </p>
-                                    )
-                                ) : combinedPantryGroups.length ? (
-                                    <ul
-                                        className="space-y-2"
-                                        data-testid="meal-planning-pantry-items-list"
-                                    >
-                                        {combinedPantryGroups.map((group) => {
-                                            const manualRemovableIds =
-                                                group.itemIds.filter(
-                                                    (id) =>
-                                                        pantryItems.includes(
-                                                            id,
-                                                        ) &&
-                                                        !group.stapleItemIds.includes(
-                                                            id,
-                                                        ),
-                                                );
+                                    )}
+                                </div>
 
-                                            return (
-                                                <CombinedPantryRow
-                                                    key={group.combine_key}
-                                                    group={group}
-                                                    manualRemovableIds={
-                                                        manualRemovableIds
-                                                    }
-                                                    onMoveToShopping={
-                                                        removeFromPantry
-                                                    }
-                                                    onMarkOut={
-                                                        markStaplesOutOfStock
-                                                    }
-                                                />
-                                            );
-                                        })}
-                                    </ul>
-                                ) : (
-                                    <p
-                                        className="text-sm text-zinc-600"
-                                        data-testid="meal-planning-pantry-empty"
-                                    >
-                                        Nothing here yet.
-                                    </p>
-                                )}
-                            </>
+                                <div
+                                    data-testid="meal-planning-combined-pantry-column"
+                                >
+                                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                                        Pantry ({pantryMatchedItems.length})
+                                    </h3>
+
+                                    {combinedPantryGroups.length ? (
+                                        <ul
+                                            className="space-y-2"
+                                            data-testid="meal-planning-pantry-items-list"
+                                        >
+                                            {combinedPantryGroups.map(
+                                                (group) => {
+                                                    const manualRemovableIds =
+                                                        group.itemIds.filter(
+                                                            (id) =>
+                                                                pantryItems.includes(
+                                                                    id,
+                                                                ) &&
+                                                                !group.stapleItemIds.includes(
+                                                                    id,
+                                                                ),
+                                                        );
+
+                                                    return (
+                                                        <CombinedPantryRow
+                                                            key={
+                                                                group.combine_key
+                                                            }
+                                                            group={group}
+                                                            manualRemovableIds={
+                                                                manualRemovableIds
+                                                            }
+                                                            onMoveToShopping={
+                                                                removeFromPantry
+                                                            }
+                                                            onMarkOut={
+                                                                markStaplesOutOfStock
+                                                            }
+                                                        />
+                                                    );
+                                                },
+                                            )}
+                                        </ul>
+                                    ) : (
+                                        <p
+                                            className="text-sm text-zinc-600"
+                                            data-testid="meal-planning-pantry-empty"
+                                        >
+                                            Nothing here yet.
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
                         ) : (
                             <div
                                 className="space-y-4"
