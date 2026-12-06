@@ -556,7 +556,7 @@ function PrivateNotesSection({
 
     return (
         <div
-            className="overflow-hidden rounded-2xl border border-red-200 bg-white p-6 shadow-sm"
+            className="overflow-hidden rounded-2xl bg-white py-6 pr-6 shadow-sm"
             data-testid="recipe-private-notes-section"
         >
             <div className="mb-4">
@@ -762,7 +762,7 @@ function PrivateNotesSection({
                         setValues((prev) => ({ ...prev, note: e.target.value }))
                     }
                     data-testid="recipe-private-note-input"
-                    className="min-h-28 w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                    className="min-h-28 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200"
                     placeholder="Write a private note in Markdown"
                     value={values.note}
                 />
