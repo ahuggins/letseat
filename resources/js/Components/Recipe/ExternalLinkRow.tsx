@@ -1,3 +1,4 @@
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 import ExternalLink from "../Icons/ExternalLink";
 
 export default function ExternalLinkRow({
@@ -13,7 +14,7 @@ export default function ExternalLinkRow({
         >
             {siteLink && (
                 <External link={siteLink} testId="external-link-site">
-                    {name}
+                    {decodeHtmlEntities(name)}
                 </External>
             )}
             {originalLink && (
