@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\MealPlan;
 use App\Models\MealPlanShare;
 use App\Models\NewRecipe;
+use App\Models\PantryShare;
+use App\Models\PantryStaple;
 use App\Support\Ingredients\IngredientParser;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -111,6 +113,8 @@ class MealPlanningController extends Controller
             ->pluck('id')
             ->values();
 
+        $normalizedStapleNames = $this->resolveNormalizedInStockStapleNames($request);
+
         $checklistItems = $planRecipes
             ->flatMap(function (array $recipe) {
                 return collect($recipe['ingredients'])->map(function (string $ingredient) use ($recipe) {
@@ -130,10 +134,11 @@ class MealPlanningController extends Controller
                 });
             })
             ->values()
-            ->map(function (array $item, int $index) {
+            ->map(function (array $item, int $index) use ($normalizedStapleNames) {
                 return [
                     'id' => $index + 1,
                     ...$item,
+                    'in_pantry_staple' => $this->matchesPantryStaple($item['name'], $normalizedStapleNames),
                 ];
             });
 
@@ -436,5 +441,58 @@ class MealPlanningController extends Controller
             ->filter(fn ($id) => $id > 0)
             ->unique()
             ->values();
+    }
+
+    private function resolveNormalizedInStockStapleNames(Request $request): Collection
+    {
+        $userId = (int) $request->user()->id;
+
+        $acceptedShares = PantryShare::query()
+            ->accepted()
+            ->where(function ($builder) use ($userId) {
+                $builder
+                    ->where('owner_user_id', $userId)
+                    ->orWhere('viewer_user_id', $userId);
+            })
+            ->get(['owner_user_id', 'viewer_user_id']);
+
+        $pantryMemberIds = collect([$userId])
+            ->concat($acceptedShares->pluck('owner_user_id'))
+            ->concat($acceptedShares->pluck('viewer_user_id'))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+
+        return PantryStaple::query()
+            ->whereIn('user_id', $pantryMemberIds->all(), 'and', false)
+            ->where('is_in_stock', true)
+            ->pluck('name')
+            ->map(fn ($name) => $this->normalizeForStapleMatch((string) $name))
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    private function matchesPantryStaple(string $ingredientName, Collection $normalizedStapleNames): bool
+    {
+        $normalizedName = $this->normalizeForStapleMatch($ingredientName);
+
+        if ($normalizedName === '') {
+            return false;
+        }
+
+        return $normalizedStapleNames->contains(function (string $staple) use ($normalizedName) {
+            return str_contains($normalizedName, $staple) || str_contains($staple, $normalizedName);
+        });
+    }
+
+    private function normalizeForStapleMatch(string $value): string
+    {
+        $value = strtolower($value);
+        $value = preg_replace('/[^a-z0-9\s]/', ' ', $value) ?? $value;
+        $value = preg_replace('/\s+/', ' ', $value) ?? $value;
+
+        return trim($value);
     }
 }

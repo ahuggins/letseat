@@ -21,6 +21,7 @@ type ChecklistItem = {
     quantity: number | null;
     min_quantity: number | null;
     max_quantity: number | null;
+    in_pantry_staple: boolean;
 };
 
 type CombinedChecklistGroup = {
@@ -32,6 +33,7 @@ type CombinedChecklistGroup = {
     minQuantity: number | null;
     maxQuantity: number | null;
     recipeNames: string[];
+    inPantryStaple: boolean;
 };
 
 function formatQuantity(quantity: number): string {
@@ -137,6 +139,7 @@ export default function MealPlanningList({
                 minQuantity: number | null;
                 maxQuantity: number | null;
                 recipeNames: Set<string>;
+                inPantryStaple: boolean;
             }
         >();
 
@@ -152,6 +155,7 @@ export default function MealPlanningList({
                     minQuantity: item.min_quantity,
                     maxQuantity: item.max_quantity,
                     recipeNames: new Set([item.recipe_name]),
+                    inPantryStaple: item.in_pantry_staple,
                 });
 
                 continue;
@@ -171,6 +175,8 @@ export default function MealPlanningList({
                 existing.maxQuantity === null || item.max_quantity === null
                     ? null
                     : existing.maxQuantity + item.max_quantity;
+            existing.inPantryStaple =
+                existing.inPantryStaple || item.in_pantry_staple;
         }
 
         return Array.from(groups.entries()).map(([combine_key, group]) => ({
@@ -182,8 +188,14 @@ export default function MealPlanningList({
             minQuantity: group.minQuantity,
             maxQuantity: group.maxQuantity,
             recipeNames: Array.from(group.recipeNames),
+            inPantryStaple: group.inPantryStaple,
         }));
     }, [shoppingItems]);
+
+    const haveAtHomeCount = useMemo(
+        () => combinedGroups.filter((group) => group.inPantryStaple).length,
+        [combinedGroups],
+    );
 
     useEffect(() => {
         return () => {
@@ -455,6 +467,15 @@ export default function MealPlanningList({
                                 {shoppingItems.length} item
                                 {shoppingItems.length === 1 ? "" : "s"} to shop
                             </p>
+                            {viewMode === "combined" && haveAtHomeCount > 0 && (
+                                <p
+                                    className="text-xs text-emerald-700"
+                                    data-testid="meal-planning-checklist-staple-count"
+                                >
+                                    {haveAtHomeCount} of those you already
+                                    have in your pantry
+                                </p>
+                            )}
                             <p
                                 className="text-xs text-zinc-500"
                                 data-testid="meal-planning-checklist-save-state"
@@ -637,10 +658,20 @@ function ChecklistRow({
                     data-testid={`meal-planning-checklist-item-check-${item.id}`}
                 />
                 <span className="min-w-0">
-                    <span
-                        className={`block text-sm ${isChecked ? "text-zinc-500 line-through" : "text-zinc-900"}`}
-                    >
-                        {item.ingredient}
+                    <span className="flex items-center gap-2">
+                        <span
+                            className={`block text-sm ${isChecked ? "text-zinc-500 line-through" : "text-zinc-900"}`}
+                        >
+                            {item.ingredient}
+                        </span>
+                        {item.in_pantry_staple && (
+                            <span
+                                className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+                                data-testid={`meal-planning-checklist-item-staple-${item.id}`}
+                            >
+                                Have at home
+                            </span>
+                        )}
                     </span>
                     {showMealLabel && (
                         <span className="block text-xs text-zinc-600">
@@ -689,10 +720,20 @@ function CombinedChecklistRow({
                     data-testid={`meal-planning-checklist-item-check-${testId}`}
                 />
                 <span className="min-w-0">
-                    <span
-                        className={`block text-sm ${isChecked ? "text-zinc-500 line-through" : "text-zinc-900"}`}
-                    >
-                        {combinedGroupLabel(group)}
+                    <span className="flex items-center gap-2">
+                        <span
+                            className={`block text-sm ${isChecked ? "text-zinc-500 line-through" : "text-zinc-900"}`}
+                        >
+                            {combinedGroupLabel(group)}
+                        </span>
+                        {group.inPantryStaple && (
+                            <span
+                                className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+                                data-testid={`meal-planning-checklist-item-staple-${group.itemIds[0]}`}
+                            >
+                                Have at home
+                            </span>
+                        )}
                     </span>
                     <span className="block text-xs text-zinc-600">
                         {group.recipeNames.join(", ")}
