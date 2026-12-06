@@ -308,7 +308,9 @@ export default function Recipe({
                                     data-testid="recipe-external-links"
                                 >
                                     <ExternalLinkRow
-                                        name={recipe.site_name || recipeName}
+                                        name={decodeHtmlEntities(
+                                            recipe.site_name || "",
+                                        ) || recipeName}
                                         siteLink={
                                             recipe.site_link ||
                                             recipe.site_domain
