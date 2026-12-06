@@ -147,11 +147,23 @@ export default function Recipes({
                             Explore your collection and find the perfect recipe
                             by ingredient, category, or inspiration.
                         </p>
+                    </section>
 
-                        <div className="mt-6 max-w-md">
+                    <section
+                        className="mb-8 grid gap-4 md:max-w-3xl md:grid-cols-3"
+                        data-testid="recipes-filters"
+                    >
+                        <div>
+                            <label
+                                htmlFor="recipes-search"
+                                className="mb-2 block text-sm font-medium text-zinc-700"
+                            >
+                                Search
+                            </label>
                             <div className="relative">
                                 <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                                 <input
+                                    id="recipes-search"
                                     type="search"
                                     value={searchQuery}
                                     onChange={(e) =>
@@ -163,12 +175,6 @@ export default function Recipes({
                                 />
                             </div>
                         </div>
-                    </section>
-
-                    <section
-                        className="mb-8 grid gap-4 md:max-w-2xl md:grid-cols-2"
-                        data-testid="recipes-filters"
-                    >
                         <div>
                             <label
                                 htmlFor="category-filter"
