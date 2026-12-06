@@ -22,3 +22,6 @@ yarn-error.log
 /database/*.sqlite-*
 /database/*.db
 /database/*.db-*
+chrome-extension/*.pem
+chrome-extension/*.crx
+.DS_Store
