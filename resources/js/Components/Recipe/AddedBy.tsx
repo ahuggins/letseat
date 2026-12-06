@@ -1,6 +1,10 @@
 import { Link } from "@inertiajs/react";
 
 export default function AddedBy({ recipe }: any) {
+    if (!recipe.user) {
+        return null;
+    }
+
     return (
         <Link
             href={`/recipes?user=${recipe.user.id}`}
