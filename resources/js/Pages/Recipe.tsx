@@ -20,7 +20,7 @@ export default function Recipe({
     isSharingNotes = false,
 }: any) {
     const wakeLockRef = useRef<any>(null);
-    const [isCookModeEnabled, setIsCookModeEnabled] = useState(false);
+    const [isCookModeEnabled, setIsCookModeEnabled] = useState(true);
     const [cookModeMessage, setCookModeMessage] = useState("");
     const [isMade, setIsMade] = useState(Boolean(recipe?.is_made));
     const [isInCurrentMealPlan, setIsInCurrentMealPlan] = useState(
