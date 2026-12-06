@@ -384,7 +384,7 @@ export default function Recipe({
                     >
                         <div className="space-y-6 lg:col-span-2">
                             <div
-                                className="overflow-hidden rounded-2xl bg-white py-6 pr-6 shadow-sm"
+                                className="overflow-hidden rounded-2xl bg-white py-6 pr-6"
                                 data-testid="recipe-directions-section"
                             >
                                 <h2 className="mb-2 font-serif text-2xl font-semibold text-zinc-900">
