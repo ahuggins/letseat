@@ -93,4 +93,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(PantryShare::class, 'viewer_user_id')->orderBy('created_at');
     }
+
+    public function mealPlanSharesGiven()
+    {
+        return $this->hasMany(MealPlanShare::class, 'owner_user_id')->orderBy('created_at');
+    }
+
+    public function mealPlanSharesReceived()
+    {
+        return $this->hasMany(MealPlanShare::class, 'viewer_user_id')->orderBy('created_at');
+    }
 }

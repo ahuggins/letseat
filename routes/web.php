@@ -62,6 +62,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile/pantry-shares/{owner}/accept', [ProfileController::class, 'acceptPantryShare'])->name('profile.pantry-shares.accept');
     Route::delete('/profile/pantry-shares/{owner}/decline', [ProfileController::class, 'declinePantryShare'])->name('profile.pantry-shares.decline');
     Route::delete('/profile/pantry-shares/{owner}/leave', [ProfileController::class, 'leavePantryShare'])->name('profile.pantry-shares.leave');
+    Route::post('/profile/meal-plan-shares', [ProfileController::class, 'storeMealPlanShare'])->name('profile.meal-plan-shares.store');
+    Route::delete('/profile/meal-plan-shares/{viewer}', [ProfileController::class, 'destroyMealPlanShare'])->name('profile.meal-plan-shares.destroy');
+    Route::patch('/profile/meal-plan-shares/{owner}/accept', [ProfileController::class, 'acceptMealPlanShare'])->name('profile.meal-plan-shares.accept');
+    Route::delete('/profile/meal-plan-shares/{owner}/decline', [ProfileController::class, 'declineMealPlanShare'])->name('profile.meal-plan-shares.decline');
+    Route::delete('/profile/meal-plan-shares/{owner}/leave', [ProfileController::class, 'leaveMealPlanShare'])->name('profile.meal-plan-shares.leave');
     Route::get('/profile/extension-tokens', [ExtensionTokenController::class, 'index'])
         ->middleware('throttle:20,1')
         ->name('profile.extension-tokens.index');
@@ -82,6 +87,7 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/made', [RecipeBrowseController::class, 'made'])->name('recipes.made');
         Route::delete('/made', [RecipeBrowseController::class, 'unmade'])->name('recipes.unmade');
+        Route::post('/meal-plan', [RecipeBrowseController::class, 'addToCurrentMealPlan'])->name('recipes.add-to-current-meal-plan');
     });
 
     Route::post('/comment/{model}/{id}', [CommentController::class, 'store'])->name('comment.store');

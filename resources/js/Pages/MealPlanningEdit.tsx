@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 type PlannerRecipe = {
     id: number;
@@ -22,6 +23,9 @@ export default function MealPlanningEdit({
     auth: any;
     mealPlan: {
         id: number;
+        user_id: number;
+        owner_name?: string | null;
+        is_shared?: boolean;
         name?: string | null;
         week_start?: string | null;
         week_end?: string | null;
@@ -151,6 +155,11 @@ export default function MealPlanningEdit({
                         <p className="mt-3 max-w-3xl text-lg text-zinc-600">
                             {weekLabel}
                         </p>
+                        {mealPlan.is_shared ? (
+                            <p className="mt-2 text-xs font-medium uppercase tracking-[0.15em] text-zinc-500">
+                                Shared by {mealPlan.owner_name || "another member"}
+                            </p>
+                        ) : null}
                     </section>
 
                     <section className="sticky top-16 z-30 mb-6 flex flex-col gap-3 rounded-2xl border border-red-200 bg-white/95 p-4 shadow-sm backdrop-blur md:flex-row md:items-end md:justify-between">
@@ -221,6 +230,16 @@ export default function MealPlanningEdit({
                                 const isSelected = selectedRecipeIds.includes(
                                     recipe.id,
                                 );
+                                const recipeName = decodeHtmlEntities(
+                                    recipe.name,
+                                );
+                                const recipeCategory = decodeHtmlEntities(
+                                    recipe.category || "",
+                                );
+                                const recipeDescription = decodeHtmlEntities(
+                                    recipe.description?.trim() ||
+                                        "No description yet.",
+                                );
 
                                 return (
                                     <article
@@ -232,7 +251,7 @@ export default function MealPlanningEdit({
                                             <div className="min-w-0 flex-1">
                                                 <div className="mb-2 flex items-center justify-between gap-3">
                                                     <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
-                                                        {recipe.category}
+                                                        {recipeCategory}
                                                     </span>
                                                     <span className="text-xs text-zinc-500">
                                                         {recipe.cook_time ||
@@ -241,18 +260,17 @@ export default function MealPlanningEdit({
                                                 </div>
 
                                                 <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
-                                                    {recipe.name}
+                                                    {recipeName}
                                                 </h3>
                                                 <p className="mt-2 text-sm text-zinc-600">
-                                                    {recipe.description?.trim() ||
-                                                        "No description yet."}
+                                                    {recipeDescription}
                                                 </p>
                                             </div>
 
                                             {recipe.image ? (
                                                 <img
                                                     src={recipe.image}
-                                                    alt={recipe.name}
+                                                    alt={recipeName}
                                                     className="h-20 w-24 shrink-0 rounded-xl border border-red-100 object-cover"
                                                     loading="lazy"
                                                 />

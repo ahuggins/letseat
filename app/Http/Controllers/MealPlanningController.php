@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\MealPlan;
+use App\Models\MealPlanShare;
 use App\Models\NewRecipe;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,6 +18,8 @@ class MealPlanningController extends Controller
     public function index(Request $request): Response
     {
         $query = trim((string) $request->query('q', ''));
+        $viewerId = (int) $request->user()->id;
+        $mealPlanMemberIds = $this->resolveMealPlanMemberIds($request);
 
         $recipes = NewRecipe::query()
             ->when($query !== '', function ($builder) use ($query) {
@@ -34,12 +38,13 @@ class MealPlanningController extends Controller
             ->values();
 
         $savedPlans = MealPlan::query()
-            ->where('user_id', $request->user()->id)
+            ->whereIn('user_id', $mealPlanMemberIds->all(), 'and', false)
+            ->with('user:id,name,email')
             ->withCount('recipes')
             ->latest()
             ->limit(12)
             ->get()
-            ->map(fn (MealPlan $plan) => $this->mapPlanSummary($plan))
+            ->map(fn (MealPlan $plan) => $this->mapPlanSummary($plan, $viewerId))
             ->values();
 
         return Inertia::render('MealPlanning', [
@@ -53,14 +58,18 @@ class MealPlanningController extends Controller
 
     public function previous(Request $request): Response
     {
+        $viewerId = (int) $request->user()->id;
+        $mealPlanMemberIds = $this->resolveMealPlanMemberIds($request);
+
         $plans = MealPlan::query()
-            ->where('user_id', $request->user()->id)
+            ->whereIn('user_id', $mealPlanMemberIds->all(), 'and', false)
+            ->with('user:id,name,email')
             ->withCount('recipes')
             ->orderByDesc('week_start')
             ->orderByDesc('created_at')
             ->paginate(15)
             ->withQueryString()
-            ->through(fn (MealPlan $plan) => $this->mapPlanSummary($plan));
+            ->through(fn (MealPlan $plan) => $this->mapPlanSummary($plan, $viewerId));
 
         return Inertia::render('MealPlanningPrevious', [
             'plans' => $plans,
@@ -69,19 +78,31 @@ class MealPlanningController extends Controller
 
     public function list(Request $request, MealPlan $mealPlan): Response
     {
-        $this->assertMealPlanOwner($request, $mealPlan);
+        $this->assertMealPlanAccess($request, $mealPlan);
 
         $planRecipes = $mealPlan->recipes()
             ->orderBy('id')
-            ->get()
+            ->get();
+
+        $recipeSlugsById = NewRecipe::query()
+            ->whereIn('id', $planRecipes->pluck('recipe_id')->all(), 'and', false)
+            ->pluck('slug', 'id');
+
+        $planRecipes = $planRecipes
             ->map(function ($recipe) {
                 return [
                     'id' => $recipe->recipe_id,
+                    'slug' => null,
                     'name' => $recipe->recipe_name,
                     'category' => $recipe->recipe_category,
                     'cook_time' => $recipe->cook_time,
                     'ingredients' => $recipe->ingredients ?? [],
                 ];
+            })
+            ->map(function (array $recipe) use ($recipeSlugsById) {
+                $recipe['slug'] = $recipeSlugsById->get((int) $recipe['id']);
+
+                return $recipe;
             })
             ->values();
 
@@ -110,6 +131,9 @@ class MealPlanningController extends Controller
         return Inertia::render('MealPlanningList', [
             'mealPlan' => [
                 'id' => $mealPlan->id,
+                'user_id' => $mealPlan->user_id,
+                'owner_name' => $mealPlan->user?->name,
+                'is_shared' => (int) $mealPlan->user_id !== (int) $request->user()->id,
                 'name' => $mealPlan->name,
                 'week_start' => $mealPlan->week_start?->toDateString(),
                 'week_end' => $mealPlan->week_end?->toDateString(),
@@ -126,7 +150,7 @@ class MealPlanningController extends Controller
 
     public function edit(Request $request, MealPlan $mealPlan): Response
     {
-        $this->assertMealPlanOwner($request, $mealPlan);
+        $this->assertMealPlanAccess($request, $mealPlan);
 
         $query = trim((string) $request->query('q', ''));
 
@@ -155,6 +179,9 @@ class MealPlanningController extends Controller
         return Inertia::render('MealPlanningEdit', [
             'mealPlan' => [
                 'id' => $mealPlan->id,
+                'user_id' => $mealPlan->user_id,
+                'owner_name' => $mealPlan->user?->name,
+                'is_shared' => (int) $mealPlan->user_id !== (int) $request->user()->id,
                 'name' => $mealPlan->name,
                 'week_start' => $mealPlan->week_start?->toDateString(),
                 'week_end' => $mealPlan->week_end?->toDateString(),
@@ -233,7 +260,7 @@ class MealPlanningController extends Controller
 
     public function update(Request $request, MealPlan $mealPlan): RedirectResponse
     {
-        $this->assertMealPlanOwner($request, $mealPlan);
+        $this->assertMealPlanAccess($request, $mealPlan);
 
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1'],
@@ -310,7 +337,7 @@ class MealPlanningController extends Controller
 
     public function updateListState(Request $request, MealPlan $mealPlan): RedirectResponse
     {
-        $this->assertMealPlanOwner($request, $mealPlan);
+        $this->assertMealPlanAccess($request, $mealPlan);
 
         $validated = $request->validate([
             'checked_item_ids' => ['present', 'array'],
@@ -356,10 +383,13 @@ class MealPlanningController extends Controller
         ];
     }
 
-    private function mapPlanSummary(MealPlan $plan): array
+    private function mapPlanSummary(MealPlan $plan, int $viewerId): array
     {
         return [
             'id' => $plan->id,
+            'user_id' => $plan->user_id,
+            'owner_name' => $plan->user?->name,
+            'is_shared' => (int) $plan->user_id !== $viewerId,
             'name' => $plan->name,
             'week_start' => $plan->week_start?->toDateString(),
             'week_end' => $plan->week_end?->toDateString(),
@@ -368,10 +398,34 @@ class MealPlanningController extends Controller
         ];
     }
 
-    private function assertMealPlanOwner(Request $request, MealPlan $mealPlan): void
+    private function assertMealPlanAccess(Request $request, MealPlan $mealPlan): void
     {
-        if ((int) $mealPlan->user_id !== (int) $request->user()->id) {
+        $mealPlanMemberIds = $this->resolveMealPlanMemberIds($request);
+
+        if (! $mealPlanMemberIds->contains((int) $mealPlan->user_id)) {
             abort(403);
         }
+    }
+
+    private function resolveMealPlanMemberIds(Request $request): Collection
+    {
+        $userId = (int) $request->user()->id;
+
+        $acceptedShares = MealPlanShare::query()
+            ->accepted()
+            ->where(function ($builder) use ($userId) {
+                $builder
+                    ->where('owner_user_id', $userId)
+                    ->orWhere('viewer_user_id', $userId);
+            })
+            ->get(['owner_user_id', 'viewer_user_id']);
+
+        return collect([$userId])
+            ->concat($acceptedShares->pluck('owner_user_id'))
+            ->concat($acceptedShares->pluck('viewer_user_id'))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
     }
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 type PlannedRecipe = {
     id: number;
+    slug?: string | null;
     name: string;
     category: string;
 };
@@ -24,6 +26,9 @@ export default function MealPlanningList({
     auth: any;
     mealPlan: {
         id: number;
+        user_id: number;
+        owner_name?: string | null;
+        is_shared?: boolean;
         name?: string | null;
         week_start?: string | null;
         week_end?: string | null;
@@ -198,9 +203,6 @@ export default function MealPlanningList({
                         className="mb-8 rounded-3xl border border-red-200 bg-gradient-to-br from-red-100 via-rose-50 to-zinc-50 p-8 shadow-sm sm:p-10"
                         data-testid="meal-planning-list-hero"
                     >
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-700/80">
-                            Step 2
-                        </p>
                         <h1 className="mt-1 font-serif text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl">
                             Shopping Checklist
                         </h1>
@@ -229,6 +231,12 @@ export default function MealPlanningList({
                                 mealPlan.week_end,
                             )}
                         </p>
+                        {mealPlan.is_shared ? (
+                            <p className="mb-3 text-xs font-medium text-zinc-500">
+                                Shared by{" "}
+                                {mealPlan.owner_name || "another member"}
+                            </p>
+                        ) : null}
                         <div className="mb-3">
                             <Link
                                 href={route("meal-planning.edit", mealPlan.id)}
@@ -243,15 +251,26 @@ export default function MealPlanningList({
                         </h2>
                         {planRecipes.length ? (
                             <div className="mt-3 flex flex-wrap gap-2">
-                                {planRecipes.map((recipe) => (
-                                    <span
-                                        key={recipe.id}
-                                        className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
-                                        data-testid={`meal-planning-selected-recipe-${recipe.id}`}
-                                    >
-                                        {recipe.name}
-                                    </span>
-                                ))}
+                                {planRecipes.map((recipe) =>
+                                    recipe.slug ? (
+                                        <Link
+                                            key={recipe.id}
+                                            href={route("recipe", recipe.slug)}
+                                            className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800 transition-colors hover:bg-red-100"
+                                            data-testid={`meal-planning-selected-recipe-${recipe.id}`}
+                                        >
+                                            {decodeHtmlEntities(recipe.name)}
+                                        </Link>
+                                    ) : (
+                                        <span
+                                            key={recipe.id}
+                                            className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
+                                            data-testid={`meal-planning-selected-recipe-${recipe.id}`}
+                                        >
+                                            {decodeHtmlEntities(recipe.name)}
+                                        </span>
+                                    ),
+                                )}
                             </div>
                         ) : (
                             <p className="mt-2 text-sm text-zinc-600">

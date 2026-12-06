@@ -3,7 +3,7 @@ import ApplicationLogo from "@/Components/ApplicationLogo";
 import Dropdown from "@/Components/Dropdown";
 import NavLink from "@/Components/NavLink";
 import ResponsiveNavLink from "@/Components/ResponsiveNavLink";
-import { Link, router } from "@inertiajs/react";
+import { Link, router, usePage } from "@inertiajs/react";
 import { User } from "@/types";
 
 export default function Authenticated({
@@ -12,6 +12,18 @@ export default function Authenticated({
     children,
 }: PropsWithChildren<{ user: User; header?: ReactNode }>) {
     const searchParams = new URLSearchParams(window.location.search);
+    const page = usePage<{
+        navigation?: {
+            recentMealPlan?: {
+                id: number;
+                name?: string | null;
+                user_id: number;
+                owner_name?: string | null;
+                is_shared?: boolean;
+            } | null;
+        };
+    }>();
+    const recentMealPlan = page.props.navigation?.recentMealPlan ?? null;
     const [showingNavigationDropdown, setShowingNavigationDropdown] =
         useState(false);
     const isFavoritesSection =
@@ -79,6 +91,31 @@ export default function Authenticated({
                                     <div className="absolute left-0 top-full z-50 hidden min-w-[11rem] pt-1 group-hover:block group-focus-within:block">
                                         <div className="absolute -top-2 left-0 h-2 w-full" />
                                         <div className="rounded-xl border border-red-100 bg-white p-1 shadow-lg">
+                                            {recentMealPlan ? (
+                                                <Link
+                                                    href={route(
+                                                        "meal-planning.list",
+                                                        recentMealPlan.id,
+                                                    )}
+                                                    className={
+                                                        "block rounded-lg px-3 py-2 text-sm transition " +
+                                                        (route().current(
+                                                            "meal-planning.list",
+                                                            recentMealPlan.id,
+                                                        ) ||
+                                                        route().current(
+                                                            "meal-planning.edit",
+                                                            recentMealPlan.id,
+                                                        )
+                                                            ? "bg-red-50 text-red-700"
+                                                            : "text-zinc-700 hover:bg-red-50 hover:text-red-700")
+                                                    }
+                                                >
+                                                    {recentMealPlan.is_shared
+                                                        ? "Current Shared List"
+                                                        : "Current List"}
+                                                </Link>
+                                            ) : null}
                                             <Link
                                                 href={route("meal-planning")}
                                                 className={
@@ -295,6 +332,28 @@ export default function Authenticated({
                             >
                                 Meal Planning
                             </ResponsiveNavLink>
+                            {recentMealPlan ? (
+                                <ResponsiveNavLink
+                                    href={route(
+                                        "meal-planning.list",
+                                        recentMealPlan.id,
+                                    )}
+                                    active={
+                                        route().current(
+                                            "meal-planning.list",
+                                            recentMealPlan.id,
+                                        ) ||
+                                        route().current(
+                                            "meal-planning.edit",
+                                            recentMealPlan.id,
+                                        )
+                                    }
+                                >
+                                    {recentMealPlan.is_shared
+                                        ? "Current Shared List"
+                                        : "Current List"}
+                                </ResponsiveNavLink>
+                            ) : null}
                             <ResponsiveNavLink
                                 href={route("meal-planning.previous")}
                                 active={route().current(

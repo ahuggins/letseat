@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\MealPlanShare;
 use App\Models\PantryShare;
 use App\Models\PrivateNoteShare;
 use App\Models\User;
@@ -106,6 +107,47 @@ class ProfileController extends Controller
                 'created_at' => $share->created_at,
             ]);
 
+        $mealPlanShares = $request->user()
+            ->mealPlanSharesGiven()
+            ->with('viewer:id,name,email')
+            ->get()
+            ->map(fn ($share) => [
+                'id' => $share->id,
+                'viewer_id' => $share->viewer_user_id,
+                'viewer_name' => $share->viewer?->name,
+                'viewer_email' => $share->viewer?->email,
+                'status' => $share->status,
+                'accepted_at' => $share->accepted_at,
+                'created_at' => $share->created_at,
+            ]);
+
+        $mealPlanIncomingInvites = $request->user()
+            ->mealPlanSharesReceived()
+            ->with('owner:id,name,email')
+            ->where('status', MealPlanShare::STATUS_PENDING)
+            ->get()
+            ->map(fn ($share) => [
+                'id' => $share->id,
+                'owner_id' => $share->owner_user_id,
+                'owner_name' => $share->owner?->name,
+                'owner_email' => $share->owner?->email,
+                'created_at' => $share->created_at,
+            ]);
+
+        $mealPlanSharesReceived = $request->user()
+            ->mealPlanSharesReceived()
+            ->with('owner:id,name,email')
+            ->where('status', MealPlanShare::STATUS_ACCEPTED)
+            ->get()
+            ->map(fn ($share) => [
+                'id' => $share->id,
+                'owner_id' => $share->owner_user_id,
+                'owner_name' => $share->owner?->name,
+                'owner_email' => $share->owner?->email,
+                'accepted_at' => $share->accepted_at,
+                'created_at' => $share->created_at,
+            ]);
+
         $extensionTokens = $request->user()
             ->tokens()
             ->where('name', 'like', 'chrome-extension:%')
@@ -129,6 +171,9 @@ class ProfileController extends Controller
             'pantryShares' => $pantryShares,
             'pantryIncomingInvites' => $pantryIncomingInvites,
             'pantrySharesReceived' => $pantrySharesReceived,
+            'mealPlanShares' => $mealPlanShares,
+            'mealPlanIncomingInvites' => $mealPlanIncomingInvites,
+            'mealPlanSharesReceived' => $mealPlanSharesReceived,
             'extensionTokens' => $extensionTokens,
         ]);
     }
@@ -367,6 +412,107 @@ class ProfileController extends Controller
             ->where('owner_user_id', $owner->id)
             ->where('viewer_user_id', $request->user()->id)
             ->where('status', PantryShare::STATUS_ACCEPTED)
+            ->delete();
+
+        return Redirect::route('profile.edit');
+    }
+
+    public function storeMealPlanShare(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $viewer = User::query()->where('email', $validated['email'])->first();
+
+        if (! $viewer) {
+            return Redirect::route('profile.edit')->withErrors([
+                'email' => 'No user found with that email address.',
+            ], 'storeMealPlanShare');
+        }
+
+        if ((int) $viewer->id === (int) $request->user()->id) {
+            return Redirect::route('profile.edit')->withErrors([
+                'email' => 'You already have access to your own meal plans.',
+            ], 'storeMealPlanShare');
+        }
+
+        $existingShare = MealPlanShare::query()
+            ->where('owner_user_id', $request->user()->id)
+            ->where('viewer_user_id', $viewer->id)
+            ->first();
+
+        if ($existingShare && $existingShare->status === MealPlanShare::STATUS_ACCEPTED) {
+            return Redirect::route('profile.edit');
+        }
+
+        $reverseShare = MealPlanShare::query()
+            ->where('owner_user_id', $viewer->id)
+            ->where('viewer_user_id', $request->user()->id)
+            ->first();
+
+        if ($reverseShare && $reverseShare->status === MealPlanShare::STATUS_ACCEPTED) {
+            return Redirect::route('profile.edit');
+        }
+
+        if ($reverseShare && $reverseShare->status === MealPlanShare::STATUS_PENDING) {
+            return Redirect::route('profile.edit')->withErrors([
+                'email' => 'This user already invited you. Accept their invite below.',
+            ], 'storeMealPlanShare');
+        }
+
+        MealPlanShare::updateOrCreate([
+            'owner_user_id' => $request->user()->id,
+            'viewer_user_id' => $viewer->id,
+        ], [
+            'status' => MealPlanShare::STATUS_PENDING,
+            'accepted_at' => null,
+        ]);
+
+        return Redirect::route('profile.edit');
+    }
+
+    public function destroyMealPlanShare(Request $request, User $viewer): RedirectResponse
+    {
+        MealPlanShare::query()
+            ->where('owner_user_id', $request->user()->id)
+            ->where('viewer_user_id', $viewer->id)
+            ->delete();
+
+        return Redirect::route('profile.edit');
+    }
+
+    public function acceptMealPlanShare(Request $request, User $owner): RedirectResponse
+    {
+        MealPlanShare::query()
+            ->where('owner_user_id', $owner->id)
+            ->where('viewer_user_id', $request->user()->id)
+            ->where('status', MealPlanShare::STATUS_PENDING)
+            ->update([
+                'status' => MealPlanShare::STATUS_ACCEPTED,
+                'accepted_at' => now(),
+            ]);
+
+        return Redirect::route('profile.edit');
+    }
+
+    public function declineMealPlanShare(Request $request, User $owner): RedirectResponse
+    {
+        MealPlanShare::query()
+            ->where('owner_user_id', $owner->id)
+            ->where('viewer_user_id', $request->user()->id)
+            ->where('status', MealPlanShare::STATUS_PENDING)
+            ->delete();
+
+        return Redirect::route('profile.edit');
+    }
+
+    public function leaveMealPlanShare(Request $request, User $owner): RedirectResponse
+    {
+        MealPlanShare::query()
+            ->where('owner_user_id', $owner->id)
+            ->where('viewer_user_id', $request->user()->id)
+            ->where('status', MealPlanShare::STATUS_ACCEPTED)
             ->delete();
 
         return Redirect::route('profile.edit');

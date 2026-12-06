@@ -2,10 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MealPlan;
+use App\Models\MealPlanShare;
 use App\Models\NewRecipe;
+use App\Models\PantryShare;
+use App\Models\PantryStaple;
 use App\Models\PrivateNoteShare;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +35,17 @@ class RecipeBrowseController extends Controller
     public function show(Request $request, NewRecipe $recipe): Response
     {
         $viewerId = (int) $request->user()->id;
+        $mealPlanMemberIds = $this->resolveMealPlanMemberIds($request);
+        $pantryMemberIds = $this->resolvePantryMemberIds($request);
+
+        $currentMealPlan = MealPlan::query()
+            ->whereIn('user_id', $mealPlanMemberIds->all(), 'and', false)
+            ->latest()
+            ->first();
+
+        $isInCurrentMealPlan = $currentMealPlan
+            ? $currentMealPlan->recipes()->where('recipe_id', (int) $recipe->id)->exists()
+            : false;
 
         $recipeWithViewerState = NewRecipe::query()
             ->whereKey($recipe->id)
@@ -58,8 +75,20 @@ class RecipeBrowseController extends Controller
             ->orderBy('created_at')
             ->get();
 
+        $pantryInStockItems = PantryStaple::query()
+            ->whereIn('user_id', $pantryMemberIds->all(), 'and', false)
+            ->where('is_in_stock', true)
+            ->pluck('name')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values();
+
         return Inertia::render('Recipe', [
-            'recipe' => $recipeWithViewerState,
+            'recipe' => array_merge($recipeWithViewerState->toArray(), [
+                'is_in_current_meal_plan' => $isInCurrentMealPlan,
+            ]),
+            'pantryInStockItems' => $pantryInStockItems,
             'privateNotes' => $privateNotes,
             'sharedNotes' => $sharedNotes,
             'isSharingNotes' => $isSharingNotes,
@@ -133,6 +162,49 @@ class RecipeBrowseController extends Controller
     public function unmade(Request $request, NewRecipe $recipe): RedirectResponse
     {
         $request->user()->madeRecipes()->detach($recipe->id);
+
+        return back(303);
+    }
+
+    public function addToCurrentMealPlan(Request $request, NewRecipe $recipe): RedirectResponse
+    {
+        $mealPlanMemberIds = $this->resolveMealPlanMemberIds($request);
+
+        $mealPlan = MealPlan::query()
+            ->whereIn('user_id', $mealPlanMemberIds->all(), 'and', false)
+            ->latest()
+            ->first();
+
+        if (! $mealPlan) {
+            $weekStart = Carbon::now()->startOfDay();
+            $weekEnd = Carbon::now()->addDays(7)->startOfDay();
+
+            $mealPlan = MealPlan::create([
+                'user_id' => $request->user()->id,
+                'name' => sprintf('Week of %s', $weekStart->format('F j, Y')),
+                'week_start' => $weekStart,
+                'week_end' => $weekEnd,
+                'checked_item_ids' => [],
+                'pantry_item_ids' => [],
+                'checklist_view_mode' => 'combined',
+            ]);
+        }
+
+        $alreadyInPlan = $mealPlan->recipes()
+            ->where('recipe_id', $recipe->id)
+            ->exists();
+
+        if (! $alreadyInPlan) {
+            $mealPlan->recipes()->create([
+                'recipe_id' => $recipe->id,
+                'recipe_name' => $recipe->name,
+                'recipe_category' => $recipe->category,
+                'cook_time' => $recipe->planningCookTimeLabel(),
+                'ingredients' => is_array($recipe->ingredients)
+                    ? $recipe->ingredients
+                    : [],
+            ]);
+        }
 
         return back(303);
     }
@@ -228,5 +300,49 @@ class RecipeBrowseController extends Controller
                     ? 'No favorites yet. Tap the heart on any recipe to save it here.'
                     : 'No recipes matched your filters.'),
         ]);
+    }
+
+    private function resolveMealPlanMemberIds(Request $request): Collection
+    {
+        $userId = (int) $request->user()->id;
+
+        $acceptedShares = MealPlanShare::query()
+            ->accepted()
+            ->where(function ($builder) use ($userId) {
+                $builder
+                    ->where('owner_user_id', $userId)
+                    ->orWhere('viewer_user_id', $userId);
+            })
+            ->get(['owner_user_id', 'viewer_user_id']);
+
+        return collect([$userId])
+            ->concat($acceptedShares->pluck('owner_user_id'))
+            ->concat($acceptedShares->pluck('viewer_user_id'))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+    }
+
+    private function resolvePantryMemberIds(Request $request): Collection
+    {
+        $userId = (int) $request->user()->id;
+
+        $acceptedShares = PantryShare::query()
+            ->accepted()
+            ->where(function ($builder) use ($userId) {
+                $builder
+                    ->where('owner_user_id', $userId)
+                    ->orWhere('viewer_user_id', $userId);
+            })
+            ->get(['owner_user_id', 'viewer_user_id']);
+
+        return collect([$userId])
+            ->concat($acceptedShares->pluck('owner_user_id'))
+            ->concat($acceptedShares->pluck('viewer_user_id'))
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
     }
 }

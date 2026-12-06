@@ -4,6 +4,9 @@ import Pagination from "./Pagination";
 
 type PreviousMealPlan = {
     id: number;
+    user_id: number;
+    owner_name?: string | null;
+    is_shared?: boolean;
     name?: string | null;
     week_start?: string | null;
     week_end?: string | null;
@@ -70,6 +73,13 @@ export default function MealPlanningPrevious({
                                         <h3 className="truncate font-serif text-xl font-semibold text-zinc-900">
                                             {plan.name || "Saved meal list"}
                                         </h3>
+                                        {plan.is_shared ? (
+                                            <p className="mt-1 text-xs font-medium text-zinc-500">
+                                                Shared by{" "}
+                                                {plan.owner_name ||
+                                                    "another member"}
+                                            </p>
+                                        ) : null}
                                         <p className="mt-1 text-sm text-zinc-600">
                                             {formatWeekRange(
                                                 plan.week_start,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
+import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 
 type PlannerRecipe = {
     id: number;
@@ -23,6 +24,9 @@ export default function MealPlanning({
     filters: { q?: string };
     savedPlans: Array<{
         id: number;
+        user_id: number;
+        owner_name?: string | null;
+        is_shared?: boolean;
         name?: string | null;
         week_start?: string | null;
         week_end?: string | null;
@@ -210,6 +214,16 @@ export default function MealPlanning({
                                 const isSelected = selectedIds.includes(
                                     recipe.id,
                                 );
+                                const recipeName = decodeHtmlEntities(
+                                    recipe.name,
+                                );
+                                const recipeCategory = decodeHtmlEntities(
+                                    recipe.category || "",
+                                );
+                                const recipeDescription = decodeHtmlEntities(
+                                    recipe.description?.trim() ||
+                                        "No description yet.",
+                                );
 
                                 return (
                                     <article
@@ -221,7 +235,7 @@ export default function MealPlanning({
                                             <div className="min-w-0 flex-1">
                                                 <div className="mb-2 flex items-center justify-between gap-3">
                                                     <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
-                                                        {recipe.category}
+                                                        {recipeCategory}
                                                     </span>
                                                     <span className="text-xs text-zinc-500">
                                                         {recipe.cook_time ||
@@ -230,18 +244,17 @@ export default function MealPlanning({
                                                 </div>
 
                                                 <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
-                                                    {recipe.name}
+                                                    {recipeName}
                                                 </h3>
                                                 <p className="mt-2 text-sm text-zinc-600">
-                                                    {recipe.description?.trim() ||
-                                                        "No description yet."}
+                                                    {recipeDescription}
                                                 </p>
                                             </div>
 
                                             {recipe.image ? (
                                                 <img
                                                     src={recipe.image}
-                                                    alt={recipe.name}
+                                                    alt={recipeName}
                                                     className="h-20 w-24 shrink-0 rounded-xl border border-red-100 object-cover"
                                                     loading="lazy"
                                                 />
@@ -309,6 +322,13 @@ export default function MealPlanning({
                                         {latestSavedPlan.name ||
                                             "Saved meal list"}
                                     </p>
+                                    {latestSavedPlan.is_shared ? (
+                                        <p className="truncate text-xs text-zinc-500">
+                                            Shared by{" "}
+                                            {latestSavedPlan.owner_name ||
+                                                "another member"}
+                                        </p>
+                                    ) : null}
                                     <p className="truncate text-xs text-zinc-600">
                                         {formatWeekRange(
                                             latestSavedPlan.week_start,
