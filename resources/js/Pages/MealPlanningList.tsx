@@ -15,7 +15,47 @@ type ChecklistItem = {
     ingredient: string;
     recipe_id: number;
     recipe_name: string;
+    combine_key: string;
+    name: string;
+    unit: string | null;
+    quantity: number | null;
+    min_quantity: number | null;
+    max_quantity: number | null;
 };
+
+type CombinedChecklistGroup = {
+    combine_key: string;
+    itemIds: number[];
+    name: string;
+    unit: string | null;
+    quantity: number | null;
+    minQuantity: number | null;
+    maxQuantity: number | null;
+    recipeNames: string[];
+};
+
+function formatQuantity(quantity: number): string {
+    return Number.isInteger(quantity)
+        ? String(quantity)
+        : quantity.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function combinedGroupLabel(group: CombinedChecklistGroup): string {
+    let amount: string | null = null;
+
+    if (group.minQuantity !== null && group.maxQuantity !== null) {
+        amount =
+            group.minQuantity === group.maxQuantity
+                ? formatQuantity(group.minQuantity)
+                : `${formatQuantity(group.minQuantity)}-${formatQuantity(group.maxQuantity)}`;
+    } else if (group.quantity !== null) {
+        amount = formatQuantity(group.quantity);
+    }
+
+    const parts = [amount, group.unit, group.name].filter(Boolean);
+
+    return parts.join(" ");
+}
 
 export default function MealPlanningList({
     auth,
@@ -86,6 +126,65 @@ export default function MealPlanningList({
         return groups.filter((group) => group.items.length > 0);
     }, [planRecipes, shoppingItems]);
 
+    const combinedGroups = useMemo(() => {
+        const groups = new Map<
+            string,
+            {
+                itemIds: number[];
+                name: string;
+                unit: string | null;
+                quantity: number | null;
+                minQuantity: number | null;
+                maxQuantity: number | null;
+                recipeNames: Set<string>;
+            }
+        >();
+
+        for (const item of shoppingItems) {
+            const existing = groups.get(item.combine_key);
+
+            if (!existing) {
+                groups.set(item.combine_key, {
+                    itemIds: [item.id],
+                    name: item.name,
+                    unit: item.unit,
+                    quantity: item.quantity,
+                    minQuantity: item.min_quantity,
+                    maxQuantity: item.max_quantity,
+                    recipeNames: new Set([item.recipe_name]),
+                });
+
+                continue;
+            }
+
+            existing.itemIds.push(item.id);
+            existing.recipeNames.add(item.recipe_name);
+            existing.quantity =
+                existing.quantity === null || item.quantity === null
+                    ? null
+                    : existing.quantity + item.quantity;
+            existing.minQuantity =
+                existing.minQuantity === null || item.min_quantity === null
+                    ? null
+                    : existing.minQuantity + item.min_quantity;
+            existing.maxQuantity =
+                existing.maxQuantity === null || item.max_quantity === null
+                    ? null
+                    : existing.maxQuantity + item.max_quantity;
+        }
+
+        return Array.from(groups.entries()).map(([combine_key, group]) => ({
+            combine_key,
+            itemIds: group.itemIds,
+            name: group.name,
+            unit: group.unit,
+            quantity: group.quantity,
+            minQuantity: group.minQuantity,
+            maxQuantity: group.maxQuantity,
+            recipeNames: Array.from(group.recipeNames),
+        }));
+    }, [shoppingItems]);
+
     useEffect(() => {
         return () => {
             if (saveTimeoutRef.current) {
@@ -107,6 +206,33 @@ export default function MealPlanningList({
             queueChecklistState(nextChecked, pantryItems, viewMode);
 
             return nextChecked;
+        });
+    }
+
+    function toggleCombinedChecked(itemIds: number[]) {
+        setCheckedItems((prev) => {
+            const allChecked = itemIds.every((id) => prev.includes(id));
+            const nextChecked = allChecked
+                ? prev.filter((id) => !itemIds.includes(id))
+                : [...new Set([...prev, ...itemIds])];
+
+            queueChecklistState(nextChecked, pantryItems, viewMode);
+
+            return nextChecked;
+        });
+    }
+
+    function markCombinedInPantry(itemIds: number[]) {
+        setPantryItems((prev) => {
+            const nextPantry = [...new Set([...prev, ...itemIds])];
+            const nextChecked = checkedItems.filter(
+                (id) => !itemIds.includes(id),
+            );
+
+            setCheckedItems(nextChecked);
+            queueChecklistState(nextChecked, nextPantry, viewMode);
+
+            return nextPantry;
         });
     }
 
@@ -345,19 +471,22 @@ export default function MealPlanningList({
                                     className="space-y-2"
                                     data-testid="meal-planning-checklist-items"
                                 >
-                                    {shoppingItems.map((item) => {
-                                        const isChecked = checkedItems.includes(
-                                            item.id,
+                                    {combinedGroups.map((group) => {
+                                        const isChecked = group.itemIds.every(
+                                            (id) => checkedItems.includes(id),
                                         );
 
                                         return (
-                                            <ChecklistRow
-                                                key={item.id}
-                                                item={item}
+                                            <CombinedChecklistRow
+                                                key={group.combine_key}
+                                                group={group}
                                                 isChecked={isChecked}
-                                                onToggleChecked={toggleChecked}
-                                                onMarkInPantry={markInPantry}
-                                                showMealLabel={true}
+                                                onToggleChecked={
+                                                    toggleCombinedChecked
+                                                }
+                                                onMarkInPantry={
+                                                    markCombinedInPantry
+                                                }
                                             />
                                         );
                                     })}
@@ -526,6 +655,56 @@ function ChecklistRow({
                 onClick={() => onMarkInPantry(item.id)}
                 className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
                 data-testid={`meal-planning-checklist-item-pantry-${item.id}`}
+            >
+                In the pantry
+            </button>
+        </li>
+    );
+}
+
+function CombinedChecklistRow({
+    group,
+    isChecked,
+    onToggleChecked,
+    onMarkInPantry,
+}: {
+    group: CombinedChecklistGroup;
+    isChecked: boolean;
+    onToggleChecked: (itemIds: number[]) => void;
+    onMarkInPantry: (itemIds: number[]) => void;
+}) {
+    const testId = group.itemIds[0];
+
+    return (
+        <li
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50/40 px-3 py-2"
+            data-testid={`meal-planning-checklist-item-${testId}`}
+        >
+            <label className="flex min-w-0 flex-1 items-start gap-3">
+                <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => onToggleChecked(group.itemIds)}
+                    className="mt-1 rounded border-red-300 bg-red-50 text-red-600 focus:ring-red-500"
+                    data-testid={`meal-planning-checklist-item-check-${testId}`}
+                />
+                <span className="min-w-0">
+                    <span
+                        className={`block text-sm ${isChecked ? "text-zinc-500 line-through" : "text-zinc-900"}`}
+                    >
+                        {combinedGroupLabel(group)}
+                    </span>
+                    <span className="block text-xs text-zinc-600">
+                        {group.recipeNames.join(", ")}
+                    </span>
+                </span>
+            </label>
+
+            <button
+                type="button"
+                onClick={() => onMarkInPantry(group.itemIds)}
+                className="rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
+                data-testid={`meal-planning-checklist-item-pantry-${testId}`}
             >
                 In the pantry
             </button>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\MealPlan;
 use App\Models\MealPlanShare;
 use App\Models\NewRecipe;
+use App\Support\Ingredients\IngredientParser;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -113,10 +114,18 @@ class MealPlanningController extends Controller
         $checklistItems = $planRecipes
             ->flatMap(function (array $recipe) {
                 return collect($recipe['ingredients'])->map(function (string $ingredient) use ($recipe) {
+                    $parsed = IngredientParser::parse($ingredient);
+
                     return [
                         'ingredient' => $ingredient,
                         'recipe_id' => $recipe['id'],
                         'recipe_name' => $recipe['name'],
+                        'combine_key' => $parsed->combineKey(),
+                        'name' => $parsed->name,
+                        'unit' => $parsed->unit,
+                        'quantity' => $parsed->quantity,
+                        'min_quantity' => $parsed->minQuantity,
+                        'max_quantity' => $parsed->maxQuantity,
                     ];
                 });
             })
