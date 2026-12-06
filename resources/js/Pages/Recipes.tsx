@@ -150,81 +150,53 @@ export default function Recipes({
                     </section>
 
                     <section
-                        className="mb-8 grid gap-4 md:max-w-3xl md:grid-cols-3"
+                        className="mb-8 grid gap-4 md:grid-cols-3"
                         data-testid="recipes-filters"
                     >
-                        <div>
-                            <label
-                                htmlFor="recipes-search"
-                                className="mb-2 block text-sm font-medium text-zinc-700"
-                            >
-                                Search
-                            </label>
-                            <div className="relative">
-                                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                                <input
-                                    id="recipes-search"
-                                    type="search"
-                                    value={searchQuery}
-                                    onChange={(e) =>
-                                        handleSearchChange(e.target.value)
-                                    }
-                                    data-testid="recipes-search-input"
-                                    placeholder="Search recipes..."
-                                    className="h-11 w-full rounded-full border border-red-200 bg-white pl-10 pr-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="category-filter"
-                                className="mb-2 block text-sm font-medium text-zinc-700"
-                            >
-                                Category
-                            </label>
-                            <select
-                                id="category-filter"
-                                value={activeCategory}
+                        <div className="relative">
+                            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                            <input
+                                type="search"
+                                value={searchQuery}
                                 onChange={(e) =>
-                                    handleCategoryClick(e.target.value)
+                                    handleSearchChange(e.target.value)
                                 }
-                                data-testid="recipes-category-filter"
-                                className="h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-zinc-900 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
-                            >
-                                {categories.map((category) => (
-                                    <option key={category} value={category}>
-                                        {category === "All"
-                                            ? "All categories"
-                                            : decodeHtmlEntities(category)}
-                                    </option>
-                                ))}
-                            </select>
+                                aria-label="Search"
+                                data-testid="recipes-search-input"
+                                placeholder="Search recipes..."
+                                className="h-11 w-full rounded-full border border-red-200 bg-white pl-10 pr-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                            />
                         </div>
-                        <div>
-                            <label
-                                htmlFor="cuisine-filter"
-                                className="mb-2 block text-sm font-medium text-zinc-700"
-                            >
-                                Cuisine
-                            </label>
-                            <select
-                                id="cuisine-filter"
-                                value={activeCuisine}
-                                onChange={(e) =>
-                                    handleCuisineClick(e.target.value)
-                                }
-                                data-testid="recipes-cuisine-filter"
-                                className="h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-zinc-900 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
-                            >
-                                {cuisines.map((cuisine) => (
-                                    <option key={cuisine} value={cuisine}>
-                                        {cuisine === "All"
-                                            ? "All cuisines"
-                                            : decodeHtmlEntities(cuisine)}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <select
+                            value={activeCategory}
+                            onChange={(e) => handleCategoryClick(e.target.value)}
+                            aria-label="Category"
+                            data-testid="recipes-category-filter"
+                            className="h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-zinc-900 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                        >
+                            {categories.map((category) => (
+                                <option key={category} value={category}>
+                                    {category === "All"
+                                        ? "All categories"
+                                        : decodeHtmlEntities(category)}
+                                </option>
+                            ))}
+                        </select>
+                        <select
+                            value={activeCuisine}
+                            onChange={(e) => handleCuisineClick(e.target.value)}
+                            aria-label="Cuisine"
+                            data-testid="recipes-cuisine-filter"
+                            className="h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-zinc-900 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                        >
+                            {cuisines.map((cuisine) => (
+                                <option key={cuisine} value={cuisine}>
+                                    {cuisine === "All"
+                                        ? "All cuisines"
+                                        : decodeHtmlEntities(cuisine)}
+                                </option>
+                            ))}
+                        </select>
                     </section>
 
                     {recipeList.length > 0 ? (
