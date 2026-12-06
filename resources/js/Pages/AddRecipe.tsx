@@ -199,7 +199,7 @@ export default function AddRecipe({
             >
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <section
-                        className="mb-6 rounded-3xl border border-red-200 bg-gradient-to-br from-red-100 via-rose-50 to-zinc-50 p-8 shadow-sm sm:p-10"
+                        className="mb-6 rounded-3xl border border-red-200/80 bg-white p-8 shadow-sm sm:p-10"
                         data-testid="add-recipe-hero"
                     >
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-700/80">

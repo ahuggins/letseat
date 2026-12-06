@@ -132,7 +132,7 @@ export default function Recipes({
             <div className="bg-white py-6 sm:py-10" data-testid="recipes-page">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <section
-                        className="mb-10 rounded-3xl border border-red-200 bg-gradient-to-br from-red-100 via-rose-50 to-zinc-50 p-8 shadow-sm sm:p-10"
+                        className="mb-10 rounded-3xl border border-red-200/80 bg-white p-8 shadow-sm sm:p-10"
                         data-testid="recipes-hero"
                     >
                         <h1
