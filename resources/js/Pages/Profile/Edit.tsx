@@ -151,47 +151,9 @@ export default function Edit({
             <Head title="Profile" />
 
             <div className="bg-white py-6 sm:py-10">
-                <div className="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
-                    <section className="rounded-2xl border border-red-200 bg-gradient-to-br from-red-100 via-rose-50 to-zinc-50 p-4 shadow-sm sm:p-6">
-                        <div className="flex flex-wrap gap-2">
-                            {tabs.map((tab) => {
-                                const isActive = activeTab === tab.key;
-
-                                return (
-                                    <button
-                                        key={tab.key}
-                                        type="button"
-                                        onClick={() => setActiveTab(tab.key)}
-                                        className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
-                                            isActive
-                                                ? "border-red-500 bg-red-500 text-white"
-                                                : "border-red-200 bg-white text-red-700 hover:bg-red-100"
-                                        }`}
-                                    >
-                                        {tab.label}
-                                        {tab.badgeCount &&
-                                        tab.badgeCount > 0 ? (
-                                            <span
-                                                className={`inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold leading-none ${
-                                                    tab.needsAttention
-                                                        ? isActive
-                                                            ? "bg-white text-red-700"
-                                                            : "bg-red-500 text-white"
-                                                        : isActive
-                                                          ? "bg-white/90 text-red-700"
-                                                          : "bg-red-100 text-red-700"
-                                                }`}
-                                                aria-label={`${tab.badgeCount} ${tab.label} items`}
-                                            >
-                                                {tab.badgeCount}
-                                            </span>
-                                        ) : null}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </section>
-
+                <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                    <div className="order-2 min-w-0 flex-1 space-y-6 lg:order-1">
                     {activeTab === "account" ? (
                         <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
                             <div className="divide-y divide-red-200">
@@ -281,6 +243,44 @@ export default function Edit({
                             </div>
                         </section>
                     ) : null}
+                    </div>
+
+                    <nav className="order-1 w-full shrink-0 lg:order-2 lg:w-48">
+                        <div className="flex gap-4 overflow-x-auto lg:flex-col lg:gap-1 lg:overflow-visible">
+                            {tabs.map((tab) => {
+                                const isActive = activeTab === tab.key;
+
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.key)}
+                                        className={`flex shrink-0 items-center justify-between gap-2 whitespace-nowrap border-b-2 py-1.5 text-sm transition-colors lg:border-b-0 lg:border-l-2 lg:px-3 lg:py-1.5 ${
+                                            isActive
+                                                ? "border-red-500 font-semibold text-red-700"
+                                                : "border-transparent text-zinc-500 hover:text-red-700"
+                                        }`}
+                                    >
+                                        {tab.label}
+                                        {tab.badgeCount &&
+                                        tab.badgeCount > 0 ? (
+                                            <span
+                                                className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold leading-none ${
+                                                    tab.needsAttention
+                                                        ? "bg-red-500 text-white"
+                                                        : "bg-red-100 text-red-700"
+                                                }`}
+                                                aria-label={`${tab.badgeCount} ${tab.label} items`}
+                                            >
+                                                {tab.badgeCount}
+                                            </span>
+                                        ) : null}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </nav>
+                </div>
                 </div>
             </div>
         </AuthenticatedLayout>
