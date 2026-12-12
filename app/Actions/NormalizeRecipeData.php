@@ -203,7 +203,7 @@ class NormalizeRecipeData
                 $nodeType = $arr['@type'] ?? null;
 
                 if ($nodeType === 'WebSite' || (is_array($nodeType) && in_array('WebSite', $nodeType, true))) {
-                    $domain = $arr['url'] ?? null;
+                    $domain = $this->resolveDomain($arr['url'] ?? null, $fallbackUrl);
                     $site = $arr['name'] ?? null;
                     break;
                 }
@@ -223,11 +223,7 @@ class NormalizeRecipeData
         }
 
         if (! $domain) {
-            $sourceUrl = $d['url'] ?? $fallbackUrl;
-            $parsed = parse_url($sourceUrl);
-            if (isset($parsed['scheme'], $parsed['host'])) {
-                $domain = $parsed['scheme'].'://'.$parsed['host'];
-            }
+            $domain = $this->resolveDomain($d['url'] ?? null, $fallbackUrl);
         }
 
         if (! $site) {
@@ -236,6 +232,31 @@ class NormalizeRecipeData
         }
 
         return [$domain, $site];
+    }
+
+    /**
+     * Resolves a scheme+host "domain" string from a candidate URL, falling
+     * back to $fallbackUrl (the actual URL we successfully fetched, so
+     * always well-formed) when the candidate is missing, malformed, or
+     * protocol-relative (e.g. NYT Cooking's JSON-LD uses `//host/path` URLs
+     * with no scheme, which parse_url() does not resolve a scheme for).
+     * site_domain is a NOT NULL column, so this must never return null.
+     */
+    private function resolveDomain(mixed $candidate, string $fallbackUrl): ?string
+    {
+        foreach ([$candidate, $fallbackUrl] as $url) {
+            if (! is_string($url) || $url === '') {
+                continue;
+            }
+
+            $parsed = parse_url(str_starts_with($url, '//') ? 'https:'.$url : $url);
+
+            if (isset($parsed['host'])) {
+                return ($parsed['scheme'] ?? 'https').'://'.$parsed['host'];
+            }
+        }
+
+        return null;
     }
 
     private function getWebPage(mixed $data): array
