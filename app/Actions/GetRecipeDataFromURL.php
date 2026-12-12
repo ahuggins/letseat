@@ -2,6 +2,10 @@
 
 namespace App\Actions;
 
+use App\Actions\RecipeHtml\TastyRecipeParser;
+use App\Actions\RecipeHtml\WprmRecipeParser;
+use App\Exceptions\Recipe\RecipeScrapeBlockedException;
+use App\Exceptions\Recipe\RecipeSchemaNotFoundException;
 use Spatie\QueueableAction\QueueableAction;
 use Spekulatius\PHPScraper\PHPScraper as Scraper;
 use Symfony\Component\DomCrawler\Crawler;
@@ -70,58 +74,113 @@ class GetRecipeDataFromURL
                 // Ignore body extraction errors.
             }
 
+            $lowerTitle = strtolower($pageTitle);
+
             if (
-                str_contains(strtolower($pageTitle), 'just a moment')
+                str_contains($lowerTitle, 'just a moment')
                 || str_contains($pageBodyText, 'enable javascript and cookies to continue')
                 || str_contains($pageBodyText, 'cloudflare')
             ) {
-                throw new \RuntimeException('This site blocks automated recipe scraping (Cloudflare challenge).');
+                throw new RecipeScrapeBlockedException('This site blocks automated recipe scraping (Cloudflare challenge).');
             }
 
-            throw new \RuntimeException('Could not find recipe schema on this page. The site may block automated access.');
+            if (
+                str_contains($lowerTitle, 'access denied')
+                || str_contains($lowerTitle, 'access to this page has been denied')
+                || str_contains($pageBodyText, 'access denied')
+            ) {
+                throw new RecipeScrapeBlockedException('This site blocked the scrape request (access denied).');
+            }
+
+            throw new RecipeSchemaNotFoundException('This page does not include recipe schema (JSON-LD) data. It may not use structured recipe markup, or may not be a recipe page.');
         }
 
         $json = $what->text();
 
-        // dd($json);
-
         $data = $scraper->parseJson($json);
 
-        // dd($data);
+        $recipeMeta = $this->findRecipeNode($data);
 
-        if (array_key_exists('@graph', $data)) {
-
-            $recipeMeta = array_filter($data['@graph'], fn ($node) => $node['@type'] === 'Recipe');
-            $recipeMeta = array_pop($recipeMeta);
-            // dump($recipeMeta);
-            // dd(json_encode($recipeMeta));
-
-            return [
-                'url' => $this->url,
-                'name' => $recipeMeta['name'],
-                'ingredients' => json_encode($recipeMeta['recipeIngredient']),
-                'directions' => json_encode($recipeMeta['recipeInstructions']),
-                'content' => json_encode($data),
-                'nutrition' => array_key_exists('nutrition', $recipeMeta) ? json_encode($recipeMeta['nutrition']) : json_encode(''),
-            ];
+        if ($recipeMeta === null) {
+            throw new RecipeSchemaNotFoundException('Found recipe schema markup but could not locate a Recipe node inside it.');
         }
 
-        // dd($data, 'PASSED @graph');
-
-        // $graph = collect($data['@graph']);
-
-        // $recipe = $graph->first(function ($node) {
-        //     return $node['@type'] === 'Recipe';
-        // });
-
-        return [
+        $result = [
             'url' => $this->url,
-            'name' => $data['name'],
-            'ingredients' => json_encode($data['recipeIngredient']),
-            'directions' => json_encode($data['recipeInstructions']),
+            'name' => $recipeMeta['name'] ?? null,
+            'ingredients' => json_encode($recipeMeta['recipeIngredient'] ?? []),
+            'directions' => json_encode($recipeMeta['recipeInstructions'] ?? []),
             'content' => json_encode($data),
-            'nutrition' => array_key_exists('nutrition', $data) ? json_encode($data['nutrition']) : json_encode(''),
+            'nutrition' => array_key_exists('nutrition', $recipeMeta) ? json_encode($recipeMeta['nutrition']) : json_encode(''),
         ];
+
+        $result['html_extract'] = $this->extractHtmlEnrichment($scraper, $result['name'] ?? null);
+
+        return $result;
+    }
+
+    /**
+     * JSON-LD can represent the Recipe node three ways: as the top-level
+     * object itself, nested in a top-level object's `@graph` array, or as
+     * one entry in a bare top-level array of nodes (e.g. America's Test
+     * Kitchen emits `[{WebPage}, {Recipe}]` with no wrapping object at all).
+     */
+    private function findRecipeNode(array $data): ?array
+    {
+        if (array_key_exists('@graph', $data) && is_array($data['@graph'])) {
+            return $this->searchNodesForRecipe($data['@graph']);
+        }
+
+        if (array_is_list($data)) {
+            return $this->searchNodesForRecipe($data);
+        }
+
+        if ($this->looksLikeRecipeType($data['@type'] ?? null)) {
+            return $data;
+        }
+
+        return null;
+    }
+
+    private function searchNodesForRecipe(array $nodes): ?array
+    {
+        foreach ($nodes as $node) {
+            if (is_array($node) && $this->looksLikeRecipeType($node['@type'] ?? null)) {
+                return $node;
+            }
+        }
+
+        return null;
+    }
+
+    private function looksLikeRecipeType(mixed $type): bool
+    {
+        if (is_string($type)) {
+            return $type === 'Recipe';
+        }
+
+        if (is_array($type)) {
+            return in_array('Recipe', $type, true);
+        }
+
+        return false;
+    }
+
+    private function extractHtmlEnrichment(Scraper $scraper, ?string $recipeName): ?array
+    {
+        try {
+            if (WprmRecipeParser::detected($scraper)) {
+                return (new WprmRecipeParser($scraper))->extract();
+            }
+
+            if (TastyRecipeParser::detected($scraper)) {
+                return (new TastyRecipeParser($scraper))->extract($recipeName);
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
     }
 
     private function isRecipeNode(mixed $node): bool

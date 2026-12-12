@@ -103,4 +103,111 @@ describe("IngredientsNutritionTabs", () => {
             screen.getByText("Nutrition info unavailable.")
         ).toBeInTheDocument();
     });
+
+    it("renders grouped ingredients with group headers when ingredientGroups is provided", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={["2 lbs ground beef", "1 red onion"]}
+                ingredientGroups={[
+                    {
+                        group: null,
+                        items: [
+                            {
+                                amount: "2",
+                                unit: "lbs",
+                                name: "ground beef",
+                                notes: null,
+                            },
+                        ],
+                    },
+                    {
+                        group: "Turkish onion sumac salad:",
+                        items: [
+                            {
+                                amount: "1",
+                                unit: null,
+                                name: "red onion",
+                                notes: "thinly sliced",
+                            },
+                        ],
+                    },
+                ]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        expect(
+            screen.getByText("Turkish onion sumac salad:")
+        ).toBeInTheDocument();
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent("2 lbs ground beef");
+        expect(
+            screen.getByTestId("recipe-ingredient-group-1-item-0")
+        ).toHaveTextContent("1 red onion (thinly sliced)");
+        expect(
+            screen.queryByTestId("recipe-ingredients-list")
+        ).toBeNull();
+    });
+
+    it("flags grouped ingredients that are in the pantry by name", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={[]}
+                ingredientGroups={[
+                    {
+                        group: null,
+                        items: [
+                            {
+                                amount: "2",
+                                unit: "lbs",
+                                name: "ground beef",
+                                notes: null,
+                            },
+                        ],
+                    },
+                ]}
+                isIngredientInPantry={(ingredient) =>
+                    ingredient.includes("ground beef")
+                }
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent("In pantry");
+    });
+
+    it("falls back to the flat ingredients list when ingredientGroups is null", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={["2 cups flour"]}
+                ingredientGroups={null}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        expect(screen.getByTestId("recipe-ingredients-list")).toHaveTextContent(
+            "2 cups flour"
+        );
+        expect(screen.queryByTestId("recipe-ingredient-groups")).toBeNull();
+    });
+
+    it("falls back to the flat ingredients list when ingredientGroups is an empty array", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={["2 cups flour"]}
+                ingredientGroups={[]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        expect(screen.getByTestId("recipe-ingredients-list")).toHaveTextContent(
+            "2 cups flour"
+        );
+    });
 });

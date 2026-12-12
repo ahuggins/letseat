@@ -1,18 +1,87 @@
 import { useState } from "react";
 import Nutrition from "@/Components/Recipe/Nutrition";
 
+function buildGroupItemText(item: any): string {
+    return [item?.amount, item?.unit, item?.name]
+        .filter((part) => part !== null && part !== undefined && part !== "")
+        .join(" ");
+}
+
+function GroupedIngredientsList({
+    groups,
+    isIngredientInPantry,
+}: {
+    groups: any[];
+    isIngredientInPantry: (ingredient: string) => boolean;
+}) {
+    return (
+        <div className="space-y-5" data-testid="recipe-ingredient-groups">
+            {groups.map((group, groupIndex) => (
+                <div
+                    key={groupIndex}
+                    data-testid={`recipe-ingredient-group-${groupIndex}`}
+                >
+                    {group?.group ? (
+                        <h4 className="mb-2 text-sm font-semibold text-zinc-900">
+                            {group.group}
+                        </h4>
+                    ) : null}
+                    <ul className="space-y-2 text-zinc-700">
+                        {(group?.items || []).map(
+                            (item: any, itemIndex: number) => {
+                                const matchText =
+                                    item?.name || buildGroupItemText(item);
+                                const isInPantry =
+                                    isIngredientInPantry(matchText);
+
+                                return (
+                                    <li
+                                        key={itemIndex}
+                                        className="flex items-start justify-between gap-3"
+                                        data-testid={`recipe-ingredient-group-${groupIndex}-item-${itemIndex}`}
+                                    >
+                                        <div className="flex items-start gap-2">
+                                            <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
+                                            <span>
+                                                {buildGroupItemText(item)}
+                                                {item?.notes
+                                                    ? ` (${item.notes})`
+                                                    : ""}
+                                            </span>
+                                        </div>
+                                        {isInPantry ? (
+                                            <span className="inline-flex flex-shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                                In pantry
+                                            </span>
+                                        ) : null}
+                                    </li>
+                                );
+                            },
+                        )}
+                    </ul>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export default function IngredientsNutritionTabs({
     ingredients,
+    ingredientGroups,
     isIngredientInPantry,
     recipe,
 }: {
     ingredients: any[];
+    ingredientGroups?: any[] | null;
     isIngredientInPantry: (ingredient: string) => boolean;
     recipe: any;
 }) {
     const [activeTab, setActiveTab] = useState<"ingredients" | "nutrition">(
         "ingredients",
     );
+
+    const hasGroups =
+        Array.isArray(ingredientGroups) && ingredientGroups.length > 0;
 
     return (
         <div
@@ -58,7 +127,12 @@ export default function IngredientsNutritionTabs({
 
             {activeTab === "ingredients" ? (
                 <div className="p-5" data-testid="recipe-ingredients-section">
-                    {ingredients.length > 0 ? (
+                    {hasGroups ? (
+                        <GroupedIngredientsList
+                            groups={ingredientGroups as any[]}
+                            isIngredientInPantry={isIngredientInPantry}
+                        />
+                    ) : ingredients.length > 0 ? (
                         <ul
                             className="space-y-2 text-zinc-700"
                             data-testid="recipe-ingredients-list"

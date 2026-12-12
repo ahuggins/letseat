@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ExternalLinkRow from "@/Components/Recipe/ExternalLinkRow";
 import Directions from "@/Components/Recipe/Directions";
+import RecipeNotes from "@/Components/Recipe/RecipeNotes";
 import BackIcon from "@/Components/Icons/BackIcon";
 import AddedBy from "@/Components/Recipe/AddedBy";
 import ApplicationLogo from "@/Components/ApplicationLogo";
@@ -395,6 +396,8 @@ export default function Recipe({
                                 </div>
                             </div>
 
+                            <RecipeNotes recipe={recipe} />
+
                             <div
                                 className="flex items-center"
                                 aria-hidden="true"
@@ -420,6 +423,7 @@ export default function Recipe({
                         <div className="space-y-6">
                             <IngredientsNutritionTabs
                                 ingredients={ingredients}
+                                ingredientGroups={recipe.ingredient_groups}
                                 isIngredientInPantry={isIngredientInPantry}
                                 recipe={recipe}
                             />

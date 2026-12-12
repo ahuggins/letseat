@@ -54,8 +54,36 @@ export default function MealPlanningList({
     const [saveState, setSaveState] = useState<
         "idle" | "saving" | "saved" | "error"
     >("idle");
+    const [removingRecipeId, setRemovingRecipeId] = useState<number | null>(
+        null,
+    );
     const saveTimeoutRef = useRef<number | null>(null);
     const savedStateTimeoutRef = useRef<number | null>(null);
+
+    function removeRecipe(recipeId: number) {
+        if (removingRecipeId !== null || planRecipes.length <= 1) {
+            return;
+        }
+
+        const remainingIds = planRecipes
+            .filter((recipe) => recipe.id !== recipeId)
+            .map((recipe) => recipe.id);
+
+        if (!remainingIds.length) {
+            return;
+        }
+
+        setRemovingRecipeId(recipeId);
+
+        router.patch(
+            route("meal-planning.update", mealPlan.id),
+            { selected_ids: remainingIds },
+            {
+                preserveScroll: true,
+                onFinish: () => setRemovingRecipeId(null),
+            },
+        );
+    }
 
     const isItemInPantry = useCallback(
         (item: ChecklistItem) =>
@@ -332,26 +360,66 @@ export default function MealPlanningList({
                         </h2>
                         {planRecipes.length ? (
                             <div className="mt-3 flex flex-wrap gap-2">
-                                {planRecipes.map((recipe) =>
-                                    recipe.slug ? (
-                                        <Link
-                                            key={recipe.id}
-                                            href={route("recipe", recipe.slug)}
-                                            className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800 transition-colors hover:bg-red-100"
-                                            data-testid={`meal-planning-selected-recipe-${recipe.id}`}
+                                {planRecipes.map((recipe) => (
+                                    <span
+                                        key={recipe.id}
+                                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 pl-3 pr-1 py-1 text-xs font-medium text-red-800"
+                                        data-testid={`meal-planning-selected-recipe-${recipe.id}`}
+                                    >
+                                        {recipe.slug ? (
+                                            <Link
+                                                href={route(
+                                                    "recipe",
+                                                    recipe.slug,
+                                                )}
+                                                className="hover:underline"
+                                            >
+                                                {decodeHtmlEntities(
+                                                    recipe.name,
+                                                )}
+                                            </Link>
+                                        ) : (
+                                            decodeHtmlEntities(recipe.name)
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                removeRecipe(recipe.id)
+                                            }
+                                            disabled={
+                                                planRecipes.length <= 1 ||
+                                                removingRecipeId !== null
+                                            }
+                                            title={
+                                                planRecipes.length <= 1
+                                                    ? "A plan needs at least one meal"
+                                                    : "Remove from this list"
+                                            }
+                                            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-red-700 transition-colors hover:bg-red-200 hover:text-red-900 disabled:cursor-not-allowed disabled:opacity-40"
+                                            data-testid={`meal-planning-remove-recipe-${recipe.id}`}
                                         >
-                                            {decodeHtmlEntities(recipe.name)}
-                                        </Link>
-                                    ) : (
-                                        <span
-                                            key={recipe.id}
-                                            className="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
-                                            data-testid={`meal-planning-selected-recipe-${recipe.id}`}
-                                        >
-                                            {decodeHtmlEntities(recipe.name)}
-                                        </span>
-                                    ),
-                                )}
+                                            <span className="sr-only">
+                                                Remove{" "}
+                                                {decodeHtmlEntities(
+                                                    recipe.name,
+                                                )}{" "}
+                                                from this list
+                                            </span>
+                                            <svg
+                                                viewBox="0 0 20 20"
+                                                fill="currentColor"
+                                                className="h-3 w-3"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    fillRule="evenodd"
+                                                    d="M4.293 4.293a1 1 0 0 1 1.414 0L10 8.586l4.293-4.293a1 1 0 1 1 1.414 1.414L11.414 10l4.293 4.293a1 1 0 0 1-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 0 1-1.414-1.414L8.586 10 4.293 5.707a1 1 0 0 1 0-1.414Z"
+                                                    clipRule="evenodd"
+                                                />
+                                            </svg>
+                                        </button>
+                                    </span>
+                                ))}
                             </div>
                         ) : (
                             <p className="mt-2 text-sm text-zinc-600">

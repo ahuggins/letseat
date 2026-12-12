@@ -23,6 +23,9 @@ class NewRecipe extends Model
         'directions' => 'array',
         'nutrition' => 'array',
         'content' => 'array',
+        'ingredient_groups' => 'array',
+        'notes' => 'array',
+        'raw_data' => 'array',
     ];
 
     public function user()

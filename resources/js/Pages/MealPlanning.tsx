@@ -35,6 +35,7 @@ export default function MealPlanning({
     }>;
 }) {
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [flippedIds, setFlippedIds] = useState<number[]>([]);
     const [searchQuery, setSearchQuery] = useState(filters?.q ?? "");
     const lastAppliedQueryRef = useRef((filters?.q ?? "").trim());
     const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -101,6 +102,16 @@ export default function MealPlanning({
 
         return () => window.clearTimeout(timeoutId);
     }, [searchQuery]);
+
+    function toggleFlip(recipeId: number) {
+        setFlippedIds((prev) => {
+            if (prev.includes(recipeId)) {
+                return prev.filter((id) => id !== recipeId);
+            }
+
+            return [...prev, recipeId];
+        });
+    }
 
     function toggleRecipe(recipeId: number) {
         setSelectedIds((prev) => {
@@ -214,6 +225,9 @@ export default function MealPlanning({
                                 const isSelected = selectedIds.includes(
                                     recipe.id,
                                 );
+                                const isFlipped = flippedIds.includes(
+                                    recipe.id,
+                                );
                                 const recipeName = decodeHtmlEntities(
                                     recipe.name,
                                 );
@@ -226,62 +240,145 @@ export default function MealPlanning({
                                 );
 
                                 return (
-                                    <article
+                                    <div
                                         key={recipe.id}
-                                        className="flex h-full flex-col rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
+                                        className="h-full [perspective:1500px]"
                                         data-testid={`meal-planning-recipe-card-${recipe.id}`}
                                     >
-                                        <div className="flex flex-1 items-start gap-4">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="mb-2 flex items-center justify-between gap-3">
-                                                    <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
-                                                        {recipeCategory}
-                                                    </span>
-                                                    <span className="text-xs text-zinc-500">
-                                                        {recipe.cook_time ||
-                                                            "Time not set"}
-                                                    </span>
+                                        <div
+                                            className="relative h-full min-h-[300px] transition-transform duration-500 [transform-style:preserve-3d]"
+                                            style={{
+                                                transform: isFlipped
+                                                    ? "rotateY(180deg)"
+                                                    : "rotateY(0deg)",
+                                            }}
+                                        >
+                                            <article className="absolute inset-0 flex h-full flex-col rounded-2xl border border-red-200 bg-white p-5 shadow-sm [backface-visibility:hidden]">
+                                                <div className="flex flex-1 items-start gap-4">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="mb-2 flex items-center justify-between gap-3">
+                                                            <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                                                                {recipeCategory}
+                                                            </span>
+                                                            <span className="text-xs text-zinc-500">
+                                                                {recipe.cook_time ||
+                                                                    "Time not set"}
+                                                            </span>
+                                                        </div>
+
+                                                        <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
+                                                            {recipeName}
+                                                        </h3>
+                                                        <p className="mt-2 text-sm text-zinc-600">
+                                                            {recipeDescription}
+                                                        </p>
+                                                    </div>
+
+                                                    {recipe.image ? (
+                                                        <img
+                                                            src={recipe.image}
+                                                            alt={recipeName}
+                                                            className="h-20 w-24 shrink-0 rounded-xl border border-red-100 object-cover"
+                                                            loading="lazy"
+                                                        />
+                                                    ) : (
+                                                        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-gradient-to-br from-red-100 to-orange-50 text-[11px] font-medium uppercase tracking-[0.08em] text-red-700/80">
+                                                            Recipe
+                                                        </div>
+                                                    )}
                                                 </div>
 
+                                                <div className="mt-4 flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            toggleRecipe(
+                                                                recipe.id,
+                                                            )
+                                                        }
+                                                        className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                                                            isSelected
+                                                                ? "border border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
+                                                                : "bg-red-500 text-white hover:bg-red-600"
+                                                        }`}
+                                                        data-testid={`meal-planning-add-to-meals-${recipe.id}`}
+                                                    >
+                                                        {isSelected
+                                                            ? "Added to Meals"
+                                                            : "Add to Meals"}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            toggleFlip(
+                                                                recipe.id,
+                                                            )
+                                                        }
+                                                        title="View ingredients"
+                                                        className="shrink-0 rounded-full border border-red-200 bg-white px-3 py-2 text-sm text-red-700 transition-colors hover:bg-red-50"
+                                                        data-testid={`meal-planning-flip-card-${recipe.id}`}
+                                                    >
+                                                        Ingredients
+                                                    </button>
+                                                </div>
+                                            </article>
+
+                                            <article
+                                                className="absolute inset-0 flex h-full flex-col rounded-2xl border border-red-200 bg-white p-5 shadow-sm [backface-visibility:hidden]"
+                                                style={{
+                                                    transform:
+                                                        "rotateY(180deg)",
+                                                }}
+                                            >
                                                 <h3 className="font-serif text-xl font-semibold leading-tight text-zinc-900">
                                                     {recipeName}
                                                 </h3>
-                                                <p className="mt-2 text-sm text-zinc-600">
-                                                    {recipeDescription}
+                                                <p className="mb-2 mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-red-700/80">
+                                                    Ingredients
                                                 </p>
-                                            </div>
 
-                                            {recipe.image ? (
-                                                <img
-                                                    src={recipe.image}
-                                                    alt={recipeName}
-                                                    className="h-20 w-24 shrink-0 rounded-xl border border-red-100 object-cover"
-                                                    loading="lazy"
-                                                />
-                                            ) : (
-                                                <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-gradient-to-br from-red-100 to-orange-50 text-[11px] font-medium uppercase tracking-[0.08em] text-red-700/80">
-                                                    Recipe
+                                                <div className="flex-1 overflow-y-auto">
+                                                    {recipe.ingredients
+                                                        ?.length ? (
+                                                        <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">
+                                                            {recipe.ingredients.map(
+                                                                (
+                                                                    ingredient,
+                                                                    index,
+                                                                ) => (
+                                                                    <li
+                                                                        key={
+                                                                            index
+                                                                        }
+                                                                    >
+                                                                        {decodeHtmlEntities(
+                                                                            ingredient,
+                                                                        )}
+                                                                    </li>
+                                                                ),
+                                                            )}
+                                                        </ul>
+                                                    ) : (
+                                                        <p className="text-sm text-zinc-500">
+                                                            No ingredients
+                                                            listed.
+                                                        </p>
+                                                    )}
                                                 </div>
-                                            )}
-                                        </div>
 
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                toggleRecipe(recipe.id)
-                                            }
-                                            className={`mt-4 w-full rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                                                isSelected
-                                                    ? "border border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
-                                                    : "bg-red-500 text-white hover:bg-red-600"
-                                            }`}
-                                            data-testid={`meal-planning-add-to-meals-${recipe.id}`}
-                                        >
-                                            {isSelected
-                                                ? "Added to Meals"
-                                                : "Add to Meals"}
-                                        </button>
-                                    </article>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleFlip(recipe.id)
+                                                    }
+                                                    className="mt-4 w-full rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+                                                    data-testid={`meal-planning-flip-back-${recipe.id}`}
+                                                >
+                                                    Back to recipe
+                                                </button>
+                                            </article>
+                                        </div>
+                                    </div>
                                 );
                             })}
                         </section>

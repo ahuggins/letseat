@@ -66,6 +66,7 @@ export default function MealPlanningPantry({
     const [selectedMatchMode, setSelectedMatchMode] = useState<
         "strict" | "loose"
     >(filters?.match_mode === "loose" ? "loose" : "strict");
+    const [isFridgeDrawerOpen, setIsFridgeDrawerOpen] = useState(false);
     const [isPantryDrawerOpen, setIsPantryDrawerOpen] = useState(false);
     const inStockStaples = pantryStaples.filter((staple) => staple.is_in_stock);
     const outOfStockStaples = pantryStaples.filter(
@@ -94,7 +95,7 @@ export default function MealPlanningPantry({
     }, [filters?.category, filters?.cuisine, filters?.match_mode]);
 
     useEffect(() => {
-        if (!isPantryDrawerOpen) {
+        if (!isFridgeDrawerOpen && !isPantryDrawerOpen) {
             return;
         }
 
@@ -103,6 +104,7 @@ export default function MealPlanningPantry({
 
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
+                setIsFridgeDrawerOpen(false);
                 setIsPantryDrawerOpen(false);
             }
         };
@@ -113,7 +115,7 @@ export default function MealPlanningPantry({
             document.body.style.overflow = originalOverflow;
             document.removeEventListener("keydown", handleEscape);
         };
-    }, [isPantryDrawerOpen]);
+    }, [isFridgeDrawerOpen, isPantryDrawerOpen]);
 
     function pantryRequestPayload(extra?: Record<string, unknown>) {
         return {
@@ -383,6 +385,63 @@ export default function MealPlanningPantry({
                         </p>
                     </section>
 
+                    <div
+                        className="mb-6 flex flex-wrap items-center gap-2"
+                        data-testid="meal-planning-pantry-launcher"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setIsFridgeDrawerOpen(true)}
+                            className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50"
+                            data-testid="meal-planning-fridge-open-drawer"
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth="1.5"
+                                stroke="currentColor"
+                                className="size-4"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"
+                                />
+                            </svg>
+                            Fridge items
+                            {pantryItems.length ? ` · ${pantryItems.length}` : ""}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setIsPantryDrawerOpen(true)}
+                            className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50"
+                            data-testid="meal-planning-pantry-open-drawer"
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth="1.5"
+                                stroke="currentColor"
+                                className="size-4"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M20.25 7.5l-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25M8.25 7.5V4.875c0-.621.504-1.125 1.125-1.125h5.25c.621 0 1.125.504 1.125 1.125V7.5"
+                                />
+                            </svg>
+                            Pantry
+                            {pantryStaples.length
+                                ? ` · ${inStockStaples.length} item${
+                                      inStockStaples.length === 1 ? "" : "s"
+                                  }`
+                                : ""}
+                        </button>
+                    </div>
+
                     {pantryItems.length ? (
                         <section
                             className="flex items-center justify-between gap-2 mb-6 rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
@@ -413,21 +472,11 @@ export default function MealPlanningPantry({
                             </p>
                         </section>
                     ) : null}
-                    <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
-                        <section
-                            className="lg:col-span-2"
-                            data-testid="meal-planning-pantry-suggestions-area"
-                        >
-                            <div className="mb-3 lg:hidden">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsPantryDrawerOpen(true)}
-                                    className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50"
-                                    data-testid="meal-planning-pantry-open-drawer"
-                                >
-                                    Pantry / fridge items
-                                </button>
-                            </div>
+                    <div
+                        className="relative"
+                        data-testid="meal-planning-pantry-suggestions-area"
+                    >
+                        <section data-testid="meal-planning-pantry-suggestions-list">
 
                             {hasSearchContext ? (
                                 <p
@@ -446,7 +495,7 @@ export default function MealPlanningPantry({
                                 >
                                     {fullMatches.length ? (
                                         <div
-                                            className="space-y-4"
+                                            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
                                             data-testid="meal-planning-pantry-suggestions-full-matches"
                                         >
                                             {fullMatches.map((suggestion) =>
@@ -459,7 +508,7 @@ export default function MealPlanningPantry({
 
                                     {partialMatches.length ? (
                                         <div
-                                            className="grid gap-4 md:grid-cols-2"
+                                            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
                                             data-testid="meal-planning-pantry-suggestions-partial-matches"
                                         >
                                             {partialMatches.map((suggestion) =>
@@ -481,33 +530,33 @@ export default function MealPlanningPantry({
                             )}
                         </section>
 
-                        {isPantryDrawerOpen ? (
+                        {isFridgeDrawerOpen ? (
                             <button
                                 type="button"
-                                className="fixed inset-0 z-40 bg-zinc-900/35 lg:hidden"
-                                aria-label="Close pantry drawer"
-                                onClick={() => setIsPantryDrawerOpen(false)}
+                                className="fixed inset-0 z-40 bg-zinc-900/35"
+                                aria-label="Close fridge items drawer"
+                                onClick={() => setIsFridgeDrawerOpen(false)}
                             />
                         ) : null}
 
                         <aside
-                            className={`space-y-6 lg:col-span-1 fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto bg-zinc-50 p-4 shadow-2xl transition-transform duration-200 lg:static lg:w-auto lg:max-w-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:transition-none ${
-                                isPantryDrawerOpen
+                            className={`fixed inset-y-0 left-0 z-50 w-full max-w-md space-y-6 overflow-y-auto bg-zinc-50 p-4 shadow-2xl transition-transform duration-200 ${
+                                isFridgeDrawerOpen
                                     ? "translate-x-0 pointer-events-auto"
-                                    : "translate-x-full pointer-events-none lg:translate-x-0 lg:pointer-events-auto"
+                                    : "-translate-x-full pointer-events-none"
                             }`}
-                            data-testid="meal-planning-pantry-sidebar"
+                            data-testid="meal-planning-fridge-sidebar"
                         >
-                            <div className="mb-4 flex items-center justify-between lg:hidden">
+                            <div className="mb-4 flex items-center justify-between">
                                 <h2 className="font-serif text-2xl font-semibold text-zinc-900">
-                                    Pantry controls
+                                    Fridge items
                                 </h2>
                                 <button
                                     type="button"
-                                    onClick={() => setIsPantryDrawerOpen(false)}
+                                    onClick={() => setIsFridgeDrawerOpen(false)}
                                     className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-3 py-1 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
-                                    aria-label="Close pantry drawer"
-                                    data-testid="meal-planning-pantry-close-drawer"
+                                    aria-label="Close fridge items drawer"
+                                    data-testid="meal-planning-fridge-close-drawer"
                                 >
                                     Close
                                 </button>
@@ -670,6 +719,39 @@ export default function MealPlanningPantry({
                                     </button>
                                 </div>
                             </section>
+                        </aside>
+
+                        {isPantryDrawerOpen ? (
+                            <button
+                                type="button"
+                                className="fixed inset-0 z-40 bg-zinc-900/35"
+                                aria-label="Close pantry drawer"
+                                onClick={() => setIsPantryDrawerOpen(false)}
+                            />
+                        ) : null}
+
+                        <aside
+                            className={`fixed inset-y-0 left-0 z-50 w-full max-w-md space-y-6 overflow-y-auto bg-zinc-50 p-4 shadow-2xl transition-transform duration-200 ${
+                                isPantryDrawerOpen
+                                    ? "translate-x-0 pointer-events-auto"
+                                    : "-translate-x-full pointer-events-none"
+                            }`}
+                            data-testid="meal-planning-pantry-sidebar"
+                        >
+                            <div className="mb-4 flex items-center justify-between">
+                                <h2 className="font-serif text-2xl font-semibold text-zinc-900">
+                                    Pantry
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPantryDrawerOpen(false)}
+                                    className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-3 py-1 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+                                    aria-label="Close pantry drawer"
+                                    data-testid="meal-planning-pantry-close-drawer"
+                                >
+                                    Close
+                                </button>
+                            </div>
 
                             <section
                                 className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm"
