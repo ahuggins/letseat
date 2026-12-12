@@ -63,13 +63,13 @@ class GetRecipeDataFromURL
             $pageBodyText = '';
 
             try {
-                $pageTitle = trim($scraper->filter('title')->text(''));
+                $pageTitle = trim($scraper->filter('//title')->text(''));
             } catch (\Throwable) {
                 // Ignore title extraction errors.
             }
 
             try {
-                $pageBodyText = strtolower($scraper->filter('body')->text(''));
+                $pageBodyText = strtolower($scraper->filter('//body')->text(''));
             } catch (\Throwable) {
                 // Ignore body extraction errors.
             }
