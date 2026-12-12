@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\GetNewRecipe;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -57,10 +58,23 @@ class RecipeController extends Controller
 
     public function storeManual(Request $request, GetNewRecipe $action)
     {
-        $validated = $request->validate([
+        // raw_input can be a full pasted HTML page (hundreds of KB). Never
+        // let it get flashed back as "old input" on failure: with a
+        // cookie-based session driver that serializes into the Set-Cookie
+        // response header and can exceed the upstream proxy's header
+        // buffer, breaking the page entirely (502 "header too big").
+        $validator = Validator::make($request->all(), [
             'url' => ['required', 'url', 'max:2000'],
             'raw_input' => ['required', 'string', 'max:2000000'],
         ]);
+
+        if ($validator->fails()) {
+            return back()
+                ->withInput($request->except('raw_input'))
+                ->withErrors($validator);
+        }
+
+        $validated = $validator->validated();
 
         try {
             $recipe = $action->executeFromManualInput(
@@ -70,9 +84,11 @@ class RecipeController extends Controller
                 true,
             );
         } catch (Throwable $exception) {
-            throw ValidationException::withMessages([
-                'raw_input' => $exception->getMessage() ?: 'Unable to import this recipe data right now.',
-            ]);
+            return back()
+                ->withInput($request->except('raw_input'))
+                ->withErrors([
+                    'raw_input' => $exception->getMessage() ?: 'Unable to import this recipe data right now.',
+                ]);
         }
 
         return redirect()->route('add-recipe', [
