@@ -22,11 +22,14 @@ export default function AddRecipe({
 }: PageProps & {
     importedRecipe?: ImportedRecipePreview | null;
 }) {
+    const [activeTab, setActiveTab] = useState<"url" | "manual">("url");
     const [values, setValues] = useState({
         url: "",
         user_id: auth.user.id,
         email: "",
     });
+    const [manualUrl, setManualUrl] = useState("");
+    const [rawInput, setRawInput] = useState("");
     const [importState, setImportState] = useState<
         "idle" | "importing" | "success" | "error"
     >(importedRecipe ? "success" : "idle");
@@ -42,12 +45,14 @@ export default function AddRecipe({
 
     const sourceHost = useMemo(() => {
         try {
-            const parsed = new URL(values.url.trim());
+            const parsed = new URL(
+                (activeTab === "manual" ? manualUrl : values.url).trim(),
+            );
             return parsed.hostname.replace(/^www\./, "");
         } catch {
             return "";
         }
-    }, [values.url]);
+    }, [activeTab, values.url, manualUrl]);
 
     useEffect(() => {
         if (!importedRecipe) {
@@ -134,6 +139,89 @@ export default function AddRecipe({
         };
     }, [values.url]);
 
+    useEffect(() => {
+        if (activeTab !== "manual") {
+            return;
+        }
+
+        const trimmedUrl = manualUrl.trim();
+        const trimmedInput = rawInput.trim();
+
+        if (!trimmedUrl || !trimmedInput) {
+            return;
+        }
+
+        try {
+            new URL(trimmedUrl);
+        } catch {
+            setPreviewState("idle");
+            setPreviewNote("");
+            return;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(async () => {
+            setPreviewState("loading");
+            setPreviewNote("Parsing pasted recipe data...");
+
+            try {
+                const csrf = (
+                    document.querySelector(
+                        'meta[name="csrf-token"]',
+                    ) as HTMLMetaElement | null
+                )?.content;
+
+                const response = await fetch("/recipe/preview-manual", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
+                    },
+                    body: JSON.stringify({
+                        url: trimmedUrl,
+                        raw_input: trimmedInput,
+                    }),
+                    signal: controller.signal,
+                });
+
+                if (!response.ok) {
+                    const errorData = (await response
+                        .json()
+                        .catch(() => ({}))) as { message?: string };
+                    throw new Error(
+                        errorData.message || "Preview request failed",
+                    );
+                }
+
+                const data = (await response.json()) as {
+                    preview?: ImportedRecipePreview;
+                };
+
+                setPreviewRecipe(data.preview ?? null);
+                setPreviewState(data.preview ? "ready" : "idle");
+                setPreviewNote("");
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    return;
+                }
+
+                setPreviewRecipe(null);
+                setPreviewState("error");
+                setPreviewNote(
+                    error instanceof Error
+                        ? error.message
+                        : "Could not parse that recipe data. You can still try importing.",
+                );
+            }
+        }, 500);
+
+        return () => {
+            controller.abort();
+            window.clearTimeout(timeoutId);
+        };
+    }, [activeTab, manualUrl, rawInput]);
+
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
         const key = e.target.id;
         const value = e.target.value;
@@ -154,8 +242,78 @@ export default function AddRecipe({
         }
     }
 
+    function handleManualUrlChange(e: React.ChangeEvent<HTMLInputElement>) {
+        setManualUrl(e.target.value);
+        setPreviewRecipe(null);
+        setPreviewState("idle");
+        setPreviewNote("");
+
+        if (importState === "error" || importState === "success") {
+            setImportState("idle");
+            setStatusNote("");
+        }
+    }
+
+    function handleRawInputChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+        setRawInput(e.target.value);
+        setPreviewRecipe(null);
+        setPreviewState("idle");
+        setPreviewNote("");
+
+        if (importState === "error" || importState === "success") {
+            setImportState("idle");
+            setStatusNote("");
+        }
+    }
+
+    function switchTab(tab: "url" | "manual") {
+        setActiveTab(tab);
+        setPreviewRecipe(null);
+        setPreviewState("idle");
+        setPreviewNote("");
+        setImportState("idle");
+        setStatusNote("");
+    }
+
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
+
+        if (activeTab === "manual") {
+            if (!manualUrl.trim() || !rawInput.trim()) {
+                setImportState("error");
+                setStatusNote(
+                    "Paste the recipe's source URL and its HTML or JSON-LD data to import it.",
+                );
+                return;
+            }
+
+            router.post(
+                "/recipe/manual",
+                {
+                    url: manualUrl,
+                    raw_input: rawInput,
+                    user_id: auth.user.id,
+                },
+                {
+                    preserveScroll: true,
+                    onStart: () => {
+                        setImportState("importing");
+                        setStatusNote("Parsing pasted recipe data...");
+                    },
+                    onSuccess: () => {
+                        setImportState("success");
+                        setStatusNote("Recipe imported successfully.");
+                    },
+                    onError: () => {
+                        setImportState("error");
+                        setStatusNote(
+                            "We could not import that data. Check that it includes valid HTML or JSON-LD recipe markup.",
+                        );
+                    },
+                },
+            );
+            return;
+        }
 
         if (!values.url.trim()) {
             setImportState("error");
@@ -251,38 +409,124 @@ export default function AddRecipe({
                                 </div>
                             </div>
 
+                            <div
+                                className="mb-4 flex gap-2"
+                                data-testid="add-recipe-tabs"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => switchTab("url")}
+                                    data-testid="add-recipe-tab-url"
+                                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                                        activeTab === "url"
+                                            ? "bg-red-500 text-white"
+                                            : "border border-red-200 bg-white text-zinc-700 hover:bg-red-50"
+                                    }`}
+                                >
+                                    By URL
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => switchTab("manual")}
+                                    data-testid="add-recipe-tab-manual"
+                                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                                        activeTab === "manual"
+                                            ? "bg-red-500 text-white"
+                                            : "border border-red-200 bg-white text-zinc-700 hover:bg-red-50"
+                                    }`}
+                                >
+                                    Manual Entry
+                                </button>
+                            </div>
+
                             <form
                                 onSubmit={handleSubmit}
                                 className="space-y-4"
                                 data-testid="add-recipe-form"
                             >
-                                <div>
-                                    <label
-                                        htmlFor="url"
-                                        className="mb-2 block text-sm font-medium text-zinc-700"
-                                    >
-                                        Recipe URL
-                                    </label>
-                                    <input
-                                        onChange={handleChange}
-                                        id="url"
-                                        value={values.url}
-                                        data-testid="add-recipe-url-input"
-                                        className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
-                                        placeholder="https://example.com/recipe"
-                                    />
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
-                                            Typical import: 3-10 seconds
-                                        </span>
-                                        <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
-                                            Public recipe URLs work best
-                                        </span>
-                                        <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
-                                            We never post back to source sites
-                                        </span>
+                                {activeTab === "url" ? (
+                                    <div>
+                                        <label
+                                            htmlFor="url"
+                                            className="mb-2 block text-sm font-medium text-zinc-700"
+                                        >
+                                            Recipe URL
+                                        </label>
+                                        <input
+                                            onChange={handleChange}
+                                            id="url"
+                                            value={values.url}
+                                            data-testid="add-recipe-url-input"
+                                            className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                            placeholder="https://example.com/recipe"
+                                        />
+                                        <div className="mt-3 flex flex-wrap gap-2">
+                                            <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
+                                                Typical import: 3-10 seconds
+                                            </span>
+                                            <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
+                                                Public recipe URLs work best
+                                            </span>
+                                            <span className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
+                                                We never post back to source
+                                                sites
+                                            </span>
+                                        </div>
                                     </div>
-                                </div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label
+                                                htmlFor="manual-url"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Recipe URL (source link)
+                                            </label>
+                                            <input
+                                                onChange={
+                                                    handleManualUrlChange
+                                                }
+                                                id="manual-url"
+                                                value={manualUrl}
+                                                data-testid="add-recipe-manual-url-input"
+                                                className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="https://example.com/recipe"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="raw-input"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Pasted HTML or JSON-LD
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleRawInputChange
+                                                }
+                                                id="raw-input"
+                                                value={rawInput}
+                                                rows={10}
+                                                data-testid="add-recipe-raw-input"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="Paste the page's full HTML (View Source) or just its JSON-LD recipe <script> contents"
+                                            />
+                                            <p className="mt-2 text-xs text-zinc-500">
+                                                Use this when a site blocks
+                                                our scraper. Open the recipe
+                                                in your own browser, view the
+                                                page source, and paste it
+                                                here. Pasting the full HTML
+                                                also preserves grouped
+                                                ingredients and notes;
+                                                pasting just the JSON-LD
+                                                script contents works too but
+                                                skips those extras.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="flex items-center justify-end">
                                     <button
@@ -293,7 +537,9 @@ export default function AddRecipe({
                                     >
                                         {importState === "importing"
                                             ? "Importing..."
-                                            : "Import Recipe from URL"}
+                                            : activeTab === "url"
+                                              ? "Import Recipe from URL"
+                                              : "Import Pasted Recipe"}
                                     </button>
                                 </div>
                             </form>

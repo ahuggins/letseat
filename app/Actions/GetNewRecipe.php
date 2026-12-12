@@ -13,6 +13,33 @@ class GetNewRecipe
     public function preview(string $url): array
     {
         $data = (new GetRecipeDataFromURL($url))->execute();
+
+        return $this->buildPreview($data, $url);
+    }
+
+    public function previewFromManualInput(string $url, string $rawInput): array
+    {
+        $data = (new GetRecipeDataFromManualInput($url, $rawInput))->execute();
+
+        return $this->buildPreview($data, $url);
+    }
+
+    public function execute(string $url, int|string $userId, bool $refresh = false): NewRecipe
+    {
+        $data = (new GetRecipeDataFromURL($url))->execute();
+
+        return $this->persist($data, $url, $userId, $refresh);
+    }
+
+    public function executeFromManualInput(string $url, string $rawInput, int|string $userId, bool $refresh = false): NewRecipe
+    {
+        $data = (new GetRecipeDataFromManualInput($url, $rawInput))->execute();
+
+        return $this->persist($data, $url, $userId, $refresh);
+    }
+
+    private function buildPreview(array $data, string $url): array
+    {
         $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
         $previewRecipe = new NewRecipe([
@@ -31,9 +58,8 @@ class GetNewRecipe
         ];
     }
 
-    public function execute(string $url, int|string $userId, bool $refresh = false): NewRecipe
+    private function persist(array $data, string $url, int|string $userId, bool $refresh): NewRecipe
     {
-        $data = (new GetRecipeDataFromURL($url))->execute();
         $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
         $lookup = [

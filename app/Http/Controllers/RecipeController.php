@@ -21,7 +21,7 @@ class RecipeController extends Controller
         ]);
 
         try {
-            $recipe = $action->execute((string) $validated['url'], $request->user()->id);
+            $recipe = $action->execute((string) $validated['url'], $request->user()->id, true);
         } catch (Throwable $exception) {
             throw ValidationException::withMessages([
                 'url' => $exception->getMessage() ?: 'Unable to import this recipe URL right now.',
@@ -48,6 +48,56 @@ class RecipeController extends Controller
             ]);
         } catch (Throwable $exception) {
             $message = $exception->getMessage() ?: 'We could not preview that URL right now.';
+
+            return response()->json([
+                'message' => $message,
+            ], 422);
+        }
+    }
+
+    public function storeManual(Request $request, GetNewRecipe $action)
+    {
+        $validated = $request->validate([
+            'url' => ['required', 'url', 'max:2000'],
+            'raw_input' => ['required', 'string', 'max:2000000'],
+        ]);
+
+        try {
+            $recipe = $action->executeFromManualInput(
+                (string) $validated['url'],
+                (string) $validated['raw_input'],
+                $request->user()->id,
+                true,
+            );
+        } catch (Throwable $exception) {
+            throw ValidationException::withMessages([
+                'raw_input' => $exception->getMessage() ?: 'Unable to import this recipe data right now.',
+            ]);
+        }
+
+        return redirect()->route('add-recipe', [
+            'imported_recipe_id' => $recipe->id,
+        ]);
+    }
+
+    public function previewManual(Request $request)
+    {
+        $validated = $request->validate([
+            'url' => ['required', 'url', 'max:2000'],
+            'raw_input' => ['required', 'string', 'max:2000000'],
+        ]);
+
+        try {
+            $preview = (new GetNewRecipe)->previewFromManualInput(
+                (string) $validated['url'],
+                (string) $validated['raw_input'],
+            );
+
+            return response()->json([
+                'preview' => $preview,
+            ]);
+        } catch (Throwable $exception) {
+            $message = $exception->getMessage() ?: 'We could not preview that data right now.';
 
             return response()->json([
                 'message' => $message,

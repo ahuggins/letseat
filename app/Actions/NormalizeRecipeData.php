@@ -25,20 +25,20 @@ class NormalizeRecipeData
         [$description, $siteLink] = $this->getWebPage($content);
 
         return [
-            'name' => $data['name'] ?? '',
+            'name' => $this->decodeEntities($data['name'] ?? ''),
             'site_domain' => $siteDomain,
-            'site_name' => $siteName,
+            'site_name' => $this->decodeEntities($siteName),
             'site_link' => $siteLink,
-            'description' => $description,
+            'description' => $this->decodeEntities($description),
             'content' => $content,
             'image' => $this->getThumbnail($content),
-            'ingredients' => $ingredients,
-            'directions' => $directions,
+            'ingredients' => $this->decodeEntities($ingredients),
+            'directions' => $this->decodeEntities($directions),
             'nutrition' => $nutrition,
-            'category' => $this->getCategory($content),
-            'cuisine' => $this->getCuisine($content),
-            'ingredient_groups' => $this->normalizeIngredientGroups($htmlExtract),
-            'notes' => $this->normalizeNotes($htmlExtract),
+            'category' => $this->decodeEntities($this->getCategory($content)),
+            'cuisine' => $this->decodeEntities($this->getCuisine($content)),
+            'ingredient_groups' => $this->decodeEntities($this->normalizeIngredientGroups($htmlExtract)),
+            'notes' => $this->decodeEntities($this->normalizeNotes($htmlExtract)),
             'scraper_version' => self::VERSION,
             'raw_data' => [
                 'json_ld' => $content,
@@ -47,6 +47,25 @@ class NormalizeRecipeData
                 'scraped_at' => now()->toIso8601String(),
             ],
         ];
+    }
+
+    /**
+     * JSON-LD text fields (ingredients, directions, name, etc.) sometimes
+     * carry raw HTML entities (e.g. "&frac12;", "&#8217;") straight from
+     * the source site's markup. Recursively decodes any string found in
+     * $value, leaving other types untouched.
+     */
+    private function decodeEntities(mixed $value): mixed
+    {
+        if (is_string($value)) {
+            return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        if (is_array($value)) {
+            return array_map(fn ($item) => $this->decodeEntities($item), $value);
+        }
+
+        return $value;
     }
 
     private function normalizeIngredientGroups(?array $htmlExtract): ?array

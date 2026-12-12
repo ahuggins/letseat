@@ -82,7 +82,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/recipe', [RecipeController::class, 'create'])->name('recipe.create');
     Route::post('/recipe/preview', [RecipeController::class, 'preview'])->name('recipe.preview');
+    Route::post('/recipe/preview-manual', [RecipeController::class, 'previewManual'])->name('recipe.preview-manual');
     Route::post('/recipe', [RecipeController::class, 'store'])->name('recipe.store');
+    Route::post('/recipe/manual', [RecipeController::class, 'storeManual'])->name('recipe.store-manual');
 
     Route::prefix('recipes/{recipe}')->group(function () {
         Route::post('/favorite', [RecipeBrowseController::class, 'favorite'])->name('recipes.favorite');
