@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\GetNewRecipe as GetNewRecipeAction;
+use App\Actions\NormalizeRecipeData;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -13,7 +14,8 @@ class GetNewRecipe extends Command
                             {url? : Recipe URL to scrape}
                             {userId? : User ID for ownership}
                             {--refresh : Re-fetch and update existing row for url+user}
-                            {--all : Re-fetch and update every existing NewRecipe row}';
+                            {--all : Re-fetch and update every existing NewRecipe row}
+                            {--missing-only : With --all, only rows not yet scraped with the current normalizer version}';
 
     protected $description = 'Get Recipe from a given url and save to new_recipes';
 
@@ -46,14 +48,28 @@ class GetNewRecipe extends Command
 
     private function refreshAllRecipes(GetNewRecipeAction $action): int
     {
-        $total = DB::table('new_recipes')->count();
+        $onlyMissing = (bool) $this->option('missing-only');
+
+        $query = DB::table('new_recipes')
+            ->select(['id', 'url', 'user_id'])
+            ->when($onlyMissing, function ($query) {
+                $query->where(function ($query) {
+                    $query->whereNull('scraper_version')
+                        ->orWhere('scraper_version', '!=', NormalizeRecipeData::VERSION);
+                });
+            });
+
+        $total = $query->count();
         $updated = 0;
         $failed = 0;
 
-        $this->info('Refreshing '.$total.' recipe URLs...');
+        $this->info(
+            $onlyMissing
+                ? "Refreshing {$total} recipe URLs missing the current normalizer version (".NormalizeRecipeData::VERSION.')...'
+                : "Refreshing {$total} recipe URLs..."
+        );
 
-        DB::table('new_recipes')
-            ->select(['id', 'url', 'user_id'])
+        $query
             ->orderBy('id')
             ->chunkById(100, function ($recipes) use ($action, &$updated, &$failed) {
                 foreach ($recipes as $recipe) {
