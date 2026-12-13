@@ -373,7 +373,11 @@ export default function Recipe({
                                     siteLink={
                                         recipe.site_link || recipe.site_domain
                                     }
-                                    originalLink={recipe.url}
+                                    originalLink={
+                                        recipe.url?.startsWith("http")
+                                            ? recipe.url
+                                            : undefined
+                                    }
                                 />
                             </div>
                         </div>

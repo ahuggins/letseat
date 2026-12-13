@@ -120,4 +120,69 @@ class RecipeController extends Controller
             ], 422);
         }
     }
+
+    private function manualFieldsRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:500'],
+            'source' => ['nullable', 'string', 'max:500'],
+            'category' => ['nullable', 'string', 'max:255'],
+            'cuisine' => ['nullable', 'string', 'max:255'],
+            'ingredients' => ['required', 'string', 'max:20000'],
+            'directions' => ['required', 'string', 'max:20000'],
+            'notes' => ['nullable', 'string', 'max:20000'],
+        ];
+    }
+
+    public function storeManualFields(Request $request, GetNewRecipe $action)
+    {
+        // Long free-text fields (ingredients/directions/notes) should never
+        // be flashed back as "old input" on failure, for the same reason
+        // raw_input isn't in storeManual: a cookie session driver would
+        // serialize them into the Set-Cookie response header.
+        $largeFields = ['ingredients', 'directions', 'notes'];
+
+        $validator = Validator::make($request->all(), $this->manualFieldsRules());
+
+        if ($validator->fails()) {
+            return back()
+                ->withInput($request->except($largeFields))
+                ->withErrors($validator);
+        }
+
+        $validated = $validator->validated();
+
+        try {
+            $recipe = $action->executeFromManualFields($validated, $request->user()->id, true);
+        } catch (Throwable $exception) {
+            return back()
+                ->withInput($request->except($largeFields))
+                ->withErrors([
+                    'name' => $exception->getMessage() ?: 'Unable to import this recipe right now.',
+                ]);
+        }
+
+        return redirect()->route('add-recipe', [
+            'imported_recipe_id' => $recipe->id,
+        ]);
+    }
+
+    public function previewManualFields(Request $request)
+    {
+        $validated = $request->validate($this->manualFieldsRules());
+
+        try {
+            $preview = (new GetNewRecipe)->previewFromManualFields($validated);
+
+            return response()->json([
+                'preview' => $preview,
+            ]);
+        } catch (Throwable $exception) {
+            $message = $exception->getMessage() ?: 'We could not preview that recipe right now.';
+
+            return response()->json([
+                'message' => $message,
+            ], 422);
+        }
+    }
 }

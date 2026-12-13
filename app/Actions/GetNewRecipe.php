@@ -13,35 +13,51 @@ class GetNewRecipe
     public function preview(string $url): array
     {
         $data = (new GetRecipeDataFromURL($url))->execute();
+        $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
-        return $this->buildPreview($data, $url);
+        return $this->buildPreview($normalized);
     }
 
     public function previewFromManualInput(string $url, string $rawInput): array
     {
         $data = (new GetRecipeDataFromManualInput($url, $rawInput))->execute();
+        $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
-        return $this->buildPreview($data, $url);
+        return $this->buildPreview($normalized);
+    }
+
+    public function previewFromManualFields(array $fields): array
+    {
+        $normalized = (new NormalizeManualRecipeFields)->normalize($fields);
+
+        return $this->buildPreview($normalized);
     }
 
     public function execute(string $url, int|string $userId, bool $refresh = false): NewRecipe
     {
         $data = (new GetRecipeDataFromURL($url))->execute();
+        $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
-        return $this->persist($data, $url, $userId, $refresh);
+        return $this->persist($normalized, $data['url'], $userId, $refresh);
     }
 
     public function executeFromManualInput(string $url, string $rawInput, int|string $userId, bool $refresh = false): NewRecipe
     {
         $data = (new GetRecipeDataFromManualInput($url, $rawInput))->execute();
-
-        return $this->persist($data, $url, $userId, $refresh);
-    }
-
-    private function buildPreview(array $data, string $url): array
-    {
         $normalized = (new NormalizeRecipeData)->normalize($data, $url);
 
+        return $this->persist($normalized, $data['url'], $userId, $refresh);
+    }
+
+    public function executeFromManualFields(array $fields, int|string $userId, bool $refresh = false): NewRecipe
+    {
+        $normalized = (new NormalizeManualRecipeFields)->normalize($fields);
+
+        return $this->persist($normalized, $normalized['lookup_key'], $userId, $refresh);
+    }
+
+    private function buildPreview(array $normalized): array
+    {
         $previewRecipe = new NewRecipe([
             'content' => $normalized['content'],
         ]);
@@ -58,13 +74,11 @@ class GetNewRecipe
         ];
     }
 
-    private function persist(array $data, string $url, int|string $userId, bool $refresh): NewRecipe
+    private function persist(array $normalized, string $lookupUrl, int|string $userId, bool $refresh): NewRecipe
     {
-        $normalized = (new NormalizeRecipeData)->normalize($data, $url);
-
         $lookup = [
             'user_id' => (int) $userId,
-            'url' => $data['url'],
+            'url' => $lookupUrl,
         ];
 
         $attributes = [

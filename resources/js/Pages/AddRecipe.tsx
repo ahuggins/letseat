@@ -3,6 +3,99 @@ import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router } from "@inertiajs/react";
 import { PageProps } from "@/types";
 
+const OCR_TARGET_MAX_DIMENSION = 2200;
+const OCR_CONTRAST_CLIP_PERCENT = 0.02;
+
+/**
+ * Grayscales, auto-contrast-stretches (clips the extreme light/dark tails
+ * then rescales the rest across the full 0-255 range), and upscales small
+ * photos before OCR. Tesseract reads clean, high-contrast, ~300dpi-ish
+ * images far more reliably than a dim/low-contrast phone photo.
+ */
+function preprocessImageForOcr(dataUrl: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+
+        image.onload = () => {
+            const scale = Math.min(
+                3,
+                Math.max(
+                    1,
+                    OCR_TARGET_MAX_DIMENSION /
+                        Math.max(image.width, image.height),
+                ),
+            );
+            const width = Math.round(image.width * scale);
+            const height = Math.round(image.height * scale);
+
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+
+            if (!ctx) {
+                resolve(dataUrl);
+                return;
+            }
+
+            ctx.drawImage(image, 0, 0, width, height);
+
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const pixels = imageData.data;
+            const gray = new Uint8ClampedArray(width * height);
+
+            for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
+                gray[p] = Math.round(
+                    0.299 * pixels[i] +
+                        0.587 * pixels[i + 1] +
+                        0.114 * pixels[i + 2],
+                );
+            }
+
+            const histogram = new Array(256).fill(0);
+            for (let p = 0; p < gray.length; p++) {
+                histogram[gray[p]]++;
+            }
+
+            const clip = Math.floor(
+                gray.length * OCR_CONTRAST_CLIP_PERCENT,
+            );
+            let low = 0;
+            for (let v = 0, seen = 0; v < 256; v++) {
+                seen += histogram[v];
+                if (seen > clip) {
+                    low = v;
+                    break;
+                }
+            }
+            let high = 255;
+            for (let v = 255, seen = 0; v >= 0; v--) {
+                seen += histogram[v];
+                if (seen > clip) {
+                    high = v;
+                    break;
+                }
+            }
+            const range = Math.max(1, high - low);
+
+            for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
+                const stretched =
+                    ((gray[p] - low) / range) * 255;
+                const value = Math.max(0, Math.min(255, stretched));
+                pixels[i] = value;
+                pixels[i + 1] = value;
+                pixels[i + 2] = value;
+            }
+
+            ctx.putImageData(imageData, 0, 0);
+            resolve(canvas.toDataURL("image/png"));
+        };
+
+        image.onerror = () => reject(new Error("Could not load image"));
+        image.src = dataUrl;
+    });
+}
+
 type ImportedRecipePreview = {
     id: number;
     slug?: string | null;
@@ -22,7 +115,9 @@ export default function AddRecipe({
 }: PageProps & {
     importedRecipe?: ImportedRecipePreview | null;
 }) {
-    const [activeTab, setActiveTab] = useState<"url" | "manual">("url");
+    const [activeTab, setActiveTab] = useState<
+        "url" | "manual" | "fields" | "image"
+    >("url");
     const [values, setValues] = useState({
         url: "",
         user_id: auth.user.id,
@@ -30,6 +125,27 @@ export default function AddRecipe({
     });
     const [manualUrl, setManualUrl] = useState("");
     const [rawInput, setRawInput] = useState("");
+    const [manualFields, setManualFields] = useState({
+        name: "",
+        source: "",
+        category: "",
+        cuisine: "",
+        ingredients: "",
+        directions: "",
+        notes: "",
+    });
+    const [ocrImagePreview, setOcrImagePreview] = useState<string | null>(
+        null,
+    );
+    const [ocrEnhancedPreview, setOcrEnhancedPreview] = useState<
+        string | null
+    >(null);
+    const [ocrText, setOcrText] = useState("");
+    const [ocrState, setOcrState] = useState<
+        "idle" | "loading" | "done" | "error"
+    >("idle");
+    const [ocrProgress, setOcrProgress] = useState(0);
+    const [ocrNote, setOcrNote] = useState("");
     const [importState, setImportState] = useState<
         "idle" | "importing" | "success" | "error"
     >(importedRecipe ? "success" : "idle");
@@ -222,6 +338,82 @@ export default function AddRecipe({
         };
     }, [activeTab, manualUrl, rawInput]);
 
+    useEffect(() => {
+        if (activeTab !== "fields" && activeTab !== "image") {
+            return;
+        }
+
+        const trimmedName = manualFields.name.trim();
+        const trimmedIngredients = manualFields.ingredients.trim();
+        const trimmedDirections = manualFields.directions.trim();
+
+        if (!trimmedName || !trimmedIngredients || !trimmedDirections) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(async () => {
+            setPreviewState("loading");
+            setPreviewNote("Building preview...");
+
+            try {
+                const csrf = (
+                    document.querySelector(
+                        'meta[name="csrf-token"]',
+                    ) as HTMLMetaElement | null
+                )?.content;
+
+                const response = await fetch(
+                    "/recipe/preview-manual-fields",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Accept: "application/json",
+                            ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
+                        },
+                        body: JSON.stringify(manualFields),
+                        signal: controller.signal,
+                    },
+                );
+
+                if (!response.ok) {
+                    const errorData = (await response
+                        .json()
+                        .catch(() => ({}))) as { message?: string };
+                    throw new Error(
+                        errorData.message || "Preview request failed",
+                    );
+                }
+
+                const data = (await response.json()) as {
+                    preview?: ImportedRecipePreview;
+                };
+
+                setPreviewRecipe(data.preview ?? null);
+                setPreviewState(data.preview ? "ready" : "idle");
+                setPreviewNote("");
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    return;
+                }
+
+                setPreviewRecipe(null);
+                setPreviewState("error");
+                setPreviewNote(
+                    error instanceof Error
+                        ? error.message
+                        : "Could not build a preview yet. You can still try importing.",
+                );
+            }
+        }, 500);
+
+        return () => {
+            controller.abort();
+            window.clearTimeout(timeoutId);
+        };
+    }, [activeTab, manualFields]);
+
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
         const key = e.target.id;
         const value = e.target.value;
@@ -266,7 +458,26 @@ export default function AddRecipe({
         }
     }
 
-    function switchTab(tab: "url" | "manual") {
+    function handleManualFieldChange(
+        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) {
+        const key = e.target.id.replace(/^field-/, "");
+        const value = e.target.value;
+        setManualFields((fields) => ({
+            ...fields,
+            [key]: value,
+        }));
+        setPreviewRecipe(null);
+        setPreviewState("idle");
+        setPreviewNote("");
+
+        if (importState === "error" || importState === "success") {
+            setImportState("idle");
+            setStatusNote("");
+        }
+    }
+
+    function switchTab(tab: "url" | "manual" | "fields" | "image") {
         setActiveTab(tab);
         setPreviewRecipe(null);
         setPreviewState("idle");
@@ -275,8 +486,105 @@ export default function AddRecipe({
         setStatusNote("");
     }
 
+    function handleImageSelected(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+
+        if (!file) {
+            return;
+        }
+
+        setOcrText("");
+        setOcrState("idle");
+        setOcrNote("");
+        setOcrProgress(0);
+        setOcrEnhancedPreview(null);
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            setOcrImagePreview(reader.result as string);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async function handleExtractText() {
+        if (!ocrImagePreview) {
+            return;
+        }
+
+        setOcrState("loading");
+        setOcrNote("Enhancing image...");
+        setOcrProgress(0);
+
+        try {
+            const enhancedImage =
+                await preprocessImageForOcr(ocrImagePreview);
+            setOcrEnhancedPreview(enhancedImage);
+            setOcrNote("Reading text from the image...");
+
+            const { createWorker } = await import("tesseract.js");
+            const worker = await createWorker("eng", 1, {
+                logger: (m: { status: string; progress: number }) => {
+                    if (m.status === "recognizing text") {
+                        setOcrProgress(Math.round(m.progress * 100));
+                    }
+                },
+            });
+
+            const { data } = await worker.recognize(enhancedImage);
+            await worker.terminate();
+
+            setOcrText(data.text.trim());
+            setOcrState("done");
+            setOcrNote("");
+        } catch (error) {
+            setOcrState("error");
+            setOcrNote(
+                error instanceof Error
+                    ? error.message
+                    : "Could not read text from that image. Try a clearer photo.",
+            );
+        }
+    }
+
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
+
+        if (activeTab === "fields" || activeTab === "image") {
+            if (
+                !manualFields.name.trim() ||
+                !manualFields.ingredients.trim() ||
+                !manualFields.directions.trim()
+            ) {
+                setImportState("error");
+                setStatusNote(
+                    "Name, ingredients, and directions are required.",
+                );
+                return;
+            }
+
+            router.post(
+                "/recipe/manual-fields",
+                { ...manualFields, user_id: auth.user.id },
+                {
+                    preserveScroll: true,
+                    onStart: () => {
+                        setImportState("importing");
+                        setStatusNote("Saving recipe...");
+                    },
+                    onSuccess: () => {
+                        setImportState("success");
+                        setStatusNote("Recipe imported successfully.");
+                    },
+                    onError: () => {
+                        setImportState("error");
+                        setStatusNote(
+                            "We could not save that recipe. Check the required fields.",
+                        );
+                    },
+                },
+            );
+            return;
+        }
 
         if (activeTab === "manual") {
             if (!manualUrl.trim() || !rawInput.trim()) {
@@ -435,7 +743,31 @@ export default function AddRecipe({
                                             : "border border-red-200 bg-white text-zinc-700 hover:bg-red-50"
                                     }`}
                                 >
+                                    Manual Import
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => switchTab("fields")}
+                                    data-testid="add-recipe-tab-fields"
+                                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                                        activeTab === "fields"
+                                            ? "bg-red-500 text-white"
+                                            : "border border-red-200 bg-white text-zinc-700 hover:bg-red-50"
+                                    }`}
+                                >
                                     Manual Entry
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => switchTab("image")}
+                                    data-testid="add-recipe-tab-image"
+                                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                                        activeTab === "image"
+                                            ? "bg-red-500 text-white"
+                                            : "border border-red-200 bg-white text-zinc-700 hover:bg-red-50"
+                                    }`}
+                                >
+                                    From Image
                                 </button>
                             </div>
 
@@ -473,7 +805,7 @@ export default function AddRecipe({
                                             </span>
                                         </div>
                                     </div>
-                                ) : (
+                                ) : activeTab === "manual" ? (
                                     <div className="space-y-4">
                                         <div>
                                             <label
@@ -526,6 +858,440 @@ export default function AddRecipe({
                                             </p>
                                         </div>
                                     </div>
+                                ) : activeTab === "fields" ? (
+                                    <div className="space-y-4">
+                                        <p className="text-xs text-zinc-500">
+                                            For recipes with no source page
+                                            at all — like one copied out
+                                            of a cookbook. Type it in
+                                            directly.
+                                        </p>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-name"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Recipe Name
+                                            </label>
+                                            <input
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-name"
+                                                value={manualFields.name}
+                                                data-testid="add-recipe-field-name"
+                                                className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="Grandma's Chocolate Chip Cookies"
+                                            />
+                                        </div>
+
+                                        <div className="grid gap-4 sm:grid-cols-3">
+                                            <div>
+                                                <label
+                                                    htmlFor="field-source"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Source / Reference
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-source"
+                                                    value={
+                                                        manualFields.source
+                                                    }
+                                                    data-testid="add-recipe-field-source"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="Salt Fat Acid Heat p.142"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor="field-category"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Category
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-category"
+                                                    value={
+                                                        manualFields.category
+                                                    }
+                                                    data-testid="add-recipe-field-category"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="Dessert"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor="field-cuisine"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Cuisine
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-cuisine"
+                                                    value={
+                                                        manualFields.cuisine
+                                                    }
+                                                    data-testid="add-recipe-field-cuisine"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="American"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-ingredients"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Ingredients (one per line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-ingredients"
+                                                value={
+                                                    manualFields.ingredients
+                                                }
+                                                rows={6}
+                                                data-testid="add-recipe-field-ingredients"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder={
+                                                    "1 cup butter\n2 cups flour\n1 tsp salt"
+                                                }
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-directions"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Directions (one step per
+                                                line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-directions"
+                                                value={
+                                                    manualFields.directions
+                                                }
+                                                rows={6}
+                                                data-testid="add-recipe-field-directions"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder={
+                                                    "Cream butter and sugar.\nAdd flour.\nBake at 350F."
+                                                }
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-notes"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Notes (optional, one per
+                                                line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-notes"
+                                                value={manualFields.notes}
+                                                rows={3}
+                                                data-testid="add-recipe-field-notes"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="Freezes well."
+                                            />
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <p className="text-xs text-zinc-500">
+                                            Upload a photo of the recipe.
+                                            Text is extracted right in your
+                                            browser (nothing is uploaded to a
+                                            server) — review and copy
+                                            what you need into the fields
+                                            below, then save.
+                                        </p>
+
+                                        <div>
+                                            <label
+                                                htmlFor="image-upload"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Recipe Photo
+                                            </label>
+                                            <input
+                                                onChange={
+                                                    handleImageSelected
+                                                }
+                                                id="image-upload"
+                                                type="file"
+                                                accept="image/*"
+                                                data-testid="add-recipe-image-input"
+                                                className="block w-full text-sm text-zinc-700"
+                                            />
+                                        </div>
+
+                                        {ocrImagePreview ? (
+                                            <div
+                                                className={`grid gap-3 ${
+                                                    ocrEnhancedPreview
+                                                        ? "sm:grid-cols-2"
+                                                        : ""
+                                                }`}
+                                            >
+                                                <div>
+                                                    <div className="overflow-hidden rounded-xl border border-red-200">
+                                                        <img
+                                                            src={
+                                                                ocrImagePreview
+                                                            }
+                                                            alt="Recipe to extract"
+                                                            className="max-h-64 w-full object-contain bg-zinc-50"
+                                                        />
+                                                    </div>
+                                                    {ocrEnhancedPreview ? (
+                                                        <p className="mt-1 text-center text-xs text-zinc-500">
+                                                            Original
+                                                        </p>
+                                                    ) : null}
+                                                </div>
+                                                {ocrEnhancedPreview ? (
+                                                    <div>
+                                                        <div className="overflow-hidden rounded-xl border border-red-200">
+                                                            <img
+                                                                src={
+                                                                    ocrEnhancedPreview
+                                                                }
+                                                                alt="Enhanced for text reading"
+                                                                className="max-h-64 w-full object-contain bg-zinc-50"
+                                                            />
+                                                        </div>
+                                                        <p className="mt-1 text-center text-xs text-zinc-500">
+                                                            Enhanced for OCR
+                                                        </p>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+
+                                        <div className="flex items-center gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={handleExtractText}
+                                                disabled={
+                                                    !ocrImagePreview ||
+                                                    ocrState === "loading"
+                                                }
+                                                data-testid="add-recipe-extract-text"
+                                                className="rounded-full bg-zinc-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {ocrState === "loading"
+                                                    ? `Reading text... ${ocrProgress}%`
+                                                    : "Extract Text"}
+                                            </button>
+                                            {ocrNote ? (
+                                                <span className="text-xs text-amber-700">
+                                                    {ocrNote}
+                                                </span>
+                                            ) : null}
+                                        </div>
+
+                                        {ocrText ? (
+                                            <div>
+                                                <label
+                                                    htmlFor="ocr-text"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Extracted Text (copy
+                                                    what you need below)
+                                                </label>
+                                                <textarea
+                                                    onChange={(e) =>
+                                                        setOcrText(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    id="ocr-text"
+                                                    value={ocrText}
+                                                    rows={8}
+                                                    data-testid="add-recipe-ocr-text"
+                                                    className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-zinc-900 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                />
+                                            </div>
+                                        ) : null}
+
+                                        <div className="h-px bg-red-200" />
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-name"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Recipe Name
+                                            </label>
+                                            <input
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-name"
+                                                value={manualFields.name}
+                                                data-testid="add-recipe-field-name-image"
+                                                className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="Grandma's Chocolate Chip Cookies"
+                                            />
+                                        </div>
+
+                                        <div className="grid gap-4 sm:grid-cols-3">
+                                            <div>
+                                                <label
+                                                    htmlFor="field-source"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Source / Reference
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-source"
+                                                    value={
+                                                        manualFields.source
+                                                    }
+                                                    data-testid="add-recipe-field-source-image"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="Salt Fat Acid Heat p.142"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor="field-category"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Category
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-category"
+                                                    value={
+                                                        manualFields.category
+                                                    }
+                                                    data-testid="add-recipe-field-category-image"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="Dessert"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor="field-cuisine"
+                                                    className="mb-2 block text-sm font-medium text-zinc-700"
+                                                >
+                                                    Cuisine
+                                                </label>
+                                                <input
+                                                    onChange={
+                                                        handleManualFieldChange
+                                                    }
+                                                    id="field-cuisine"
+                                                    value={
+                                                        manualFields.cuisine
+                                                    }
+                                                    data-testid="add-recipe-field-cuisine-image"
+                                                    className="h-11 w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                    placeholder="American"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-ingredients"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Ingredients (one per line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-ingredients"
+                                                value={
+                                                    manualFields.ingredients
+                                                }
+                                                rows={6}
+                                                data-testid="add-recipe-field-ingredients-image"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder={
+                                                    "1 cup butter\n2 cups flour\n1 tsp salt"
+                                                }
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-directions"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Directions (one step per
+                                                line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-directions"
+                                                value={
+                                                    manualFields.directions
+                                                }
+                                                rows={6}
+                                                data-testid="add-recipe-field-directions-image"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder={
+                                                    "Cream butter and sugar.\nAdd flour.\nBake at 350F."
+                                                }
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                htmlFor="field-notes"
+                                                className="mb-2 block text-sm font-medium text-zinc-700"
+                                            >
+                                                Notes (optional, one per
+                                                line)
+                                            </label>
+                                            <textarea
+                                                onChange={
+                                                    handleManualFieldChange
+                                                }
+                                                id="field-notes"
+                                                value={manualFields.notes}
+                                                rows={3}
+                                                data-testid="add-recipe-field-notes-image"
+                                                className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                                placeholder="Freezes well."
+                                            />
+                                        </div>
+                                    </div>
                                 )}
 
                                 <div className="flex items-center justify-end">
@@ -539,7 +1305,9 @@ export default function AddRecipe({
                                             ? "Importing..."
                                             : activeTab === "url"
                                               ? "Import Recipe from URL"
-                                              : "Import Pasted Recipe"}
+                                              : activeTab === "manual"
+                                                ? "Import Pasted Recipe"
+                                                : "Save Recipe"}
                                     </button>
                                 </div>
                             </form>
@@ -661,7 +1429,11 @@ export default function AddRecipe({
                                             Source
                                         </p>
                                         <p className="mt-1 text-sm font-medium text-zinc-800">
-                                            {sourceHost || "No URL entered yet"}
+                                            {activeTab === "fields"
+                                                ? manualFields.source.trim() ||
+                                                  "No source entered yet"
+                                                : sourceHost ||
+                                                  "No URL entered yet"}
                                         </p>
                                     </div>
 
