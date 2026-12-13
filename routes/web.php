@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminRecipeController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\ExtensionTokenController;
 use App\Http\Controllers\MealPlanningController;
@@ -48,6 +49,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/list/{mealPlan}', [MealPlanningController::class, 'list'])->name('meal-planning.list');
         Route::get('/list/{mealPlan}/checklist', [MealPlanningController::class, 'shoppingChecklist'])->name('meal-planning.list.checklist');
         Route::get('/{mealPlan}/edit', [MealPlanningController::class, 'edit'])->name('meal-planning.edit');
+    });
+
+    Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/recipes', [AdminRecipeController::class, 'index'])->name('recipes');
+        Route::patch('/recipes/{recipe:slug}', [AdminRecipeController::class, 'update'])->name('recipes.update');
     });
 });
 

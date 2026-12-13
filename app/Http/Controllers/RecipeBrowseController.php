@@ -99,7 +99,7 @@ class RecipeBrowseController extends Controller
     public function search(Request $request): Response
     {
         $recipes = NewRecipe::search($request->query('q'))->options([
-            'query_by' => 'name,ingredients,category',
+            'query_by' => 'name,ingredients,category,cuisine,tags',
         ])->paginate();
 
         return Inertia::render('Search', ['recipes' => ['data' => $recipes]]);
@@ -257,12 +257,17 @@ class RecipeBrowseController extends Controller
                     ->orWhere('description', 'like', "%{$query}%")
                     ->orWhere('ingredients', 'like', "%{$query}%")
                     ->orWhere('category', 'like', "%{$query}%")
-                    ->orWhere('cuisine', 'like', "%{$query}%");
+                    ->orWhere('cuisine', 'like', "%{$query}%")
+                    ->orWhere('tags', 'like', "%{$query}%");
             });
         }
 
         if ($category !== '' && strcasecmp($category, 'All') !== 0) {
-            $recipesQuery->where('category', 'like', $category.'%');
+            $recipesQuery->where(function ($builder) use ($category) {
+                $builder
+                    ->whereJsonContains('categories', $category)
+                    ->orWhere('category', 'like', $category.'%');
+            });
         }
 
         if ($cuisine !== '' && strcasecmp($cuisine, 'All') !== 0) {
@@ -275,10 +280,8 @@ class RecipeBrowseController extends Controller
             ->withQueryString();
 
         $categories = (clone $baseQuery)
-            ->pluck('category')
-            ->map(function ($value) {
-                return trim(explode(',', (string) $value)[0] ?? '');
-            })
+            ->get(['id', 'category', 'categories'])
+            ->flatMap(fn (NewRecipe $recipe) => $recipe->categoryList())
             ->filter()
             ->unique()
             ->sort()

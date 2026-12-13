@@ -241,6 +241,13 @@ export default function Authenticated({
                                         >
                                             Profile
                                         </Dropdown.Link>
+                                        {user.is_admin && (
+                                            <Dropdown.Link
+                                                href={route("admin.recipes")}
+                                            >
+                                                Admin
+                                            </Dropdown.Link>
+                                        )}
                                         <Dropdown.Link
                                             href={route("logout")}
                                             method="post"
@@ -397,6 +404,13 @@ export default function Authenticated({
                             <ResponsiveNavLink href={route("profile.edit")}>
                                 Profile
                             </ResponsiveNavLink>
+                            {user.is_admin && (
+                                <ResponsiveNavLink
+                                    href={route("admin.recipes")}
+                                >
+                                    Admin
+                                </ResponsiveNavLink>
+                            )}
                             <ResponsiveNavLink
                                 method="post"
                                 href={route("logout")}

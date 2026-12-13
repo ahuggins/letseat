@@ -14,6 +14,8 @@ class NewRecipe extends Model
 
     private const MAX_REASONABLE_COOK_MINUTES = 24 * 60;
 
+    public const EFFORT_LEVELS = ['Easy', 'Medium', 'Hard'];
+
     protected $guarded = [];
 
     protected $with = ['user', 'comments', 'comments.commentator'];
@@ -26,6 +28,7 @@ class NewRecipe extends Model
         'ingredient_groups' => 'array',
         'notes' => 'array',
         'raw_data' => 'array',
+        'tags' => 'array',
     ];
 
     public function user()
@@ -66,10 +69,65 @@ class NewRecipe extends Model
 
     public function toSearchableArray()
     {
-        return array_merge(['name' => $this->name, 'ingredients' => $this->ingredients, 'category' => $this->category], [
+        return array_merge([
+            'name' => $this->name,
+            'ingredients' => $this->ingredients,
+            'category' => $this->category,
+            'categories' => implode(' ', $this->categoryList()),
+            'cuisine' => $this->cuisine,
+            'tags' => is_array($this->tags) ? implode(' ', $this->tags) : $this->tags,
+            'effort' => $this->effort,
+        ], [
             'id' => (string) $this->id,
             'created_at' => $this->created_at->timestamp,
         ]);
+    }
+
+    /**
+     * The recipe's categories, preferring the structured `categories` column
+     * and falling back to the legacy comma-separated `category` string.
+     *
+     * @return array<int, string>
+     */
+    public function categoryList(): array
+    {
+        if (is_array($this->categories) && count($this->categories) > 0) {
+            return $this->categories;
+        }
+
+        return self::normalizeCategoryLabel($this->category);
+    }
+
+    /**
+     * Cleans up a raw category/cuisine string (which may be a single value
+     * or a comma/slash separated list straight from a scrape) into a
+     * deduplicated list of trimmed, title-cased, entity-decoded labels.
+     *
+     * @return array<int, string>
+     */
+    public static function normalizeCategoryLabel(?string $value): array
+    {
+        if ($value === null || trim($value) === '') {
+            return [];
+        }
+
+        // Named entities are case-sensitive ("&amp;", never "&Amp;"), but a
+        // naive Str::title() pass on already-decoded text can capitalize the
+        // entity name and make it unrecognizable. Lowercase entity names
+        // before decoding so that corruption is repaired too.
+        $withLowercaseEntities = preg_replace_callback(
+            '/&([A-Za-z]+);/',
+            fn ($match) => '&'.strtolower($match[1]).';',
+            $value,
+        );
+
+        $decoded = html_entity_decode($withLowercaseEntities, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $pieces = preg_split('/[,\/]+/', $decoded) ?: [];
+
+        return array_values(array_unique(array_filter(array_map(
+            fn ($piece) => Str::title(trim($piece)),
+            $pieces,
+        ), fn ($piece) => $piece !== '')));
     }
 
     public function planningCookTimeLabel(): ?string
@@ -246,6 +304,59 @@ class NewRecipe extends Model
         return Attribute::make(
             get: fn (?string $value) => $value,
             set: fn () => Str::slug($this->name)
+        );
+    }
+
+    protected function category(): Attribute
+    {
+        return Attribute::make(
+            // Returns a multi-attribute array (rather than mutating
+            // $this->attributes directly) because Eloquent snapshots
+            // $this->attributes before invoking this callback and merges
+            // over it with the return value afterward; a direct write here
+            // would be silently discarded by that merge.
+            set: function (?string $value) {
+                $labels = self::normalizeCategoryLabel($value);
+
+                return [
+                    'category' => $labels === [] ? null : implode(', ', $labels),
+                    'categories' => json_encode($labels),
+                ];
+            },
+        );
+    }
+
+    protected function cuisine(): Attribute
+    {
+        return Attribute::make(
+            set: function (?string $value) {
+                $labels = self::normalizeCategoryLabel($value);
+
+                return $labels === [] ? null : implode(', ', $labels);
+            },
+        );
+    }
+
+    protected function categories(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value ? json_decode($value, true) : [],
+            set: function ($value) {
+                $items = is_array($value) ? $value : [$value];
+
+                $normalized = collect($items)
+                    ->flatMap(fn ($item) => self::normalizeCategoryLabel(
+                        $item === null ? null : (string) $item,
+                    ))
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                return [
+                    'categories' => json_encode($normalized),
+                    'category' => $normalized === [] ? null : implode(', ', $normalized),
+                ];
+            },
         );
     }
 }

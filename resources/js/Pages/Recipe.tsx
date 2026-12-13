@@ -45,6 +45,11 @@ export default function Recipe({
               .filter(Boolean)
         : [];
     const category = normalizeCategory(recipe.category);
+    const categoryChips: string[] = Array.isArray(recipe.categories)
+        ? recipe.categories.filter(Boolean)
+        : category
+          ? [category]
+          : [];
 
     function isIngredientInPantry(ingredient: string): boolean {
         const normalizedIngredient = normalizeIngredientTerm(ingredient);
@@ -347,12 +352,26 @@ export default function Recipe({
                                     Recipe
                                 </p>
 
-                                {category && (
+                                {categoryChips.map((chip, index) => (
                                     <span
+                                        key={chip}
                                         className="inline-flex rounded-full border border-red-200 bg-red-500 px-3 py-1 text-xs font-medium text-white shadow-sm"
-                                        data-testid="recipe-category"
+                                        data-testid={
+                                            index === 0
+                                                ? "recipe-category"
+                                                : undefined
+                                        }
                                     >
-                                        {category}
+                                        {chip}
+                                    </span>
+                                ))}
+
+                                {recipe.effort && (
+                                    <span
+                                        className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-600 shadow-sm"
+                                        data-testid="recipe-effort"
+                                    >
+                                        {recipe.effort} effort
                                     </span>
                                 )}
                             </div>
