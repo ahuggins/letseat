@@ -1,7 +1,12 @@
 import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
+import { scaleRecipeText } from "@/utils/scaleIngredient";
 
-export default function Directions({ recipe }: any) {
+export default function Directions({ recipe, multiplier = 1 }: any) {
     const directions = recipe?.directions || {};
+
+    function renderText(text: any): string {
+        return scaleRecipeText(decodeHtmlEntities(text), multiplier);
+    }
 
     return (
         <div data-testid="directions-content">
@@ -13,7 +18,7 @@ export default function Directions({ recipe }: any) {
                             className="py-3 leading-7 text-zinc-700"
                             data-testid={`directions-step-${key}`}
                         >
-                            {decodeHtmlEntities(directions[key])}
+                            {renderText(directions[key])}
                         </p>
                     );
                 }
@@ -39,7 +44,7 @@ export default function Directions({ recipe }: any) {
                                             className="leading-7"
                                             data-testid={`directions-list-item-${key}-${index}`}
                                         >
-                                            {decodeHtmlEntities(d)}
+                                            {renderText(d)}
                                         </li>
                                     );
                                 })}
@@ -49,7 +54,7 @@ export default function Directions({ recipe }: any) {
                                 className="mt-2 leading-7 text-zinc-700"
                                 data-testid={`directions-text-${key}`}
                             >
-                                {decodeHtmlEntities(directions[key])}
+                                {renderText(directions[key])}
                             </p>
                         )}
                     </div>

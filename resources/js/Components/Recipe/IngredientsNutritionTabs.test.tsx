@@ -210,4 +210,126 @@ describe("IngredientsNutritionTabs", () => {
             "2 cups flour"
         );
     });
+
+    it("defaults to 1x and scales flat ingredient quantities when a multiplier is clicked", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={["2 cups flour", "1/2 tsp salt"]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        expect(
+            screen.getByTestId("recipe-ingredient-multiplier-1x")
+        ).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.click(screen.getByTestId("recipe-ingredient-multiplier-3x"));
+
+        expect(
+            screen.getByTestId("recipe-ingredient-multiplier-3x")
+        ).toHaveAttribute("aria-pressed", "true");
+        expect(
+            screen.getByTestId("recipe-ingredient-multiplier-1x")
+        ).toHaveAttribute("aria-pressed", "false");
+        expect(screen.getByTestId("recipe-ingredients-list")).toHaveTextContent(
+            "6 cups flour"
+        );
+        expect(screen.getByTestId("recipe-ingredients-list")).toHaveTextContent(
+            "1 1/2 tsp salt"
+        );
+    });
+
+    it("scales grouped ingredient amounts and scales from the original, not the previous multiplier", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={[]}
+                ingredientGroups={[
+                    {
+                        group: null,
+                        items: [
+                            {
+                                amount: "0.5",
+                                unit: "cup",
+                                name: "sugar",
+                                notes: null,
+                            },
+                        ],
+                    },
+                ]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId("recipe-ingredient-multiplier-2x"));
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent("1 cup sugar");
+
+        fireEvent.click(screen.getByTestId("recipe-ingredient-multiplier-3x"));
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent("1 1/2 cup sugar");
+    });
+
+    it("scales the quantity embedded in grouped ingredient notes", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={[]}
+                ingredientGroups={[
+                    {
+                        group: "Pretzel Dough",
+                        items: [
+                            {
+                                amount: "160",
+                                unit: "grams",
+                                name: "water",
+                                notes: "⅔ cup, heated to 120ºF",
+                            },
+                        ],
+                    },
+                ]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId("recipe-ingredient-multiplier-2x"));
+
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent("320 grams water (1 1/3 cup, heated to 120ºF)");
+    });
+
+    it("scales a range amount like '5-10 grams' instead of leaving it unchanged", () => {
+        render(
+            <IngredientsNutritionTabs
+                ingredients={[]}
+                ingredientGroups={[
+                    {
+                        group: "Topping",
+                        items: [
+                            {
+                                amount: "5-10",
+                                unit: "grams",
+                                name: "coarse pretzel salt or sea salt",
+                                notes: "1-2 teaspoons",
+                            },
+                        ],
+                    },
+                ]}
+                isIngredientInPantry={() => false}
+                recipe={{ nutrition: "" }}
+            />
+        );
+
+        fireEvent.click(screen.getByTestId("recipe-ingredient-multiplier-2x"));
+
+        expect(
+            screen.getByTestId("recipe-ingredient-group-0-item-0")
+        ).toHaveTextContent(
+            "10-20 grams coarse pretzel salt or sea salt (2-4 teaspoons)"
+        );
+    });
 });

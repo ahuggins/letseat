@@ -34,6 +34,7 @@ export default function Recipe({
     const [isAddingToMealPlan, setIsAddingToMealPlan] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [multiplier, setMultiplier] = useState(1);
 
     const recipeName = decodeHtmlEntities(recipe.name || "");
     const ingredients = Array.isArray(recipe.ingredients)
@@ -415,7 +416,10 @@ export default function Recipe({
                                     Directions
                                 </h2>
                                 <div className="text-zinc-700">
-                                    <Directions recipe={recipe} />
+                                    <Directions
+                                        recipe={recipe}
+                                        multiplier={multiplier}
+                                    />
                                 </div>
                             </div>
 
@@ -449,6 +453,8 @@ export default function Recipe({
                                 ingredientGroups={recipe.ingredient_groups}
                                 isIngredientInPantry={isIngredientInPantry}
                                 recipe={recipe}
+                                multiplier={multiplier}
+                                onMultiplierChange={setMultiplier}
                             />
 
                             <div

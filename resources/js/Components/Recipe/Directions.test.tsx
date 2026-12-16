@@ -87,4 +87,37 @@ describe("Directions", () => {
 
         expect(getByTestId("directions-content")).toBeEmptyDOMElement();
     });
+
+    it("scales ingredient quantities mentioned in step text when a multiplier is given", () => {
+        render(
+            <Directions
+                recipe={{
+                    directions: {
+                        0: "Stir in 2 cups flour and bake for 45 minutes at 350°F.",
+                    },
+                }}
+                multiplier={2}
+            />
+        );
+
+        expect(screen.getByTestId("directions-step-0")).toHaveTextContent(
+            "Stir in 4 cups flour and bake for 45 minutes at 350°F."
+        );
+    });
+
+    it("leaves step text unscaled when multiplier is the default 1x", () => {
+        render(
+            <Directions
+                recipe={{
+                    directions: {
+                        0: "Stir in 2 cups flour.",
+                    },
+                }}
+            />
+        );
+
+        expect(screen.getByTestId("directions-step-0")).toHaveTextContent(
+            "Stir in 2 cups flour."
+        );
+    });
 });

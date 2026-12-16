@@ -1,5 +1,22 @@
 import { useState } from "react";
 import Nutrition from "@/Components/Recipe/Nutrition";
+import {
+    scaleAmount,
+    scaleIngredientText,
+} from "@/utils/scaleIngredient";
+
+function scaleNotes(
+    notes: string | null | undefined,
+    multiplier: number,
+): string | null | undefined {
+    if (!notes) {
+        return notes;
+    }
+
+    return scaleIngredientText(notes, multiplier);
+}
+
+const MULTIPLIERS = [1, 2, 3] as const;
 
 function buildGroupItemText(item: any): string {
     return [item?.amount, item?.unit, item?.name]
@@ -7,12 +24,49 @@ function buildGroupItemText(item: any): string {
         .join(" ");
 }
 
+function MultiplierToggle({
+    multiplier,
+    onChange,
+}: {
+    multiplier: number;
+    onChange: (multiplier: number) => void;
+}) {
+    return (
+        <div
+            className="mb-4 inline-flex rounded-full border border-red-200 bg-zinc-50 p-1"
+            role="group"
+            aria-label="Scale ingredient quantities"
+            data-testid="recipe-ingredient-multiplier"
+        >
+            {MULTIPLIERS.map((option) => (
+                <button
+                    key={option}
+                    type="button"
+                    aria-pressed={multiplier === option}
+                    onClick={() => onChange(option)}
+                    data-testid={`recipe-ingredient-multiplier-${option}x`}
+                    className={
+                        "rounded-full px-4 py-1.5 text-sm font-semibold transition-colors " +
+                        (multiplier === option
+                            ? "bg-red-600 text-white shadow-sm"
+                            : "text-zinc-600 hover:text-red-700")
+                    }
+                >
+                    {option}x
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function GroupedIngredientsList({
     groups,
     isIngredientInPantry,
+    multiplier,
 }: {
     groups: any[];
     isIngredientInPantry: (ingredient: string) => boolean;
+    multiplier: number;
 }) {
     return (
         <div className="space-y-5" data-testid="recipe-ingredient-groups">
@@ -33,6 +87,17 @@ function GroupedIngredientsList({
                                     item?.name || buildGroupItemText(item);
                                 const isInPantry =
                                     isIngredientInPantry(matchText);
+                                const scaledItem = {
+                                    ...item,
+                                    amount: scaleAmount(
+                                        item?.amount,
+                                        multiplier,
+                                    ),
+                                };
+                                const scaledNotes = scaleNotes(
+                                    item?.notes,
+                                    multiplier,
+                                );
 
                                 return (
                                     <li
@@ -43,9 +108,11 @@ function GroupedIngredientsList({
                                         <div className="flex items-start gap-2">
                                             <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
                                             <span>
-                                                {buildGroupItemText(item)}
-                                                {item?.notes
-                                                    ? ` (${item.notes})`
+                                                {buildGroupItemText(
+                                                    scaledItem,
+                                                )}
+                                                {scaledNotes
+                                                    ? ` (${scaledNotes})`
                                                     : ""}
                                             </span>
                                         </div>
@@ -70,15 +137,29 @@ export default function IngredientsNutritionTabs({
     ingredientGroups,
     isIngredientInPantry,
     recipe,
+    multiplier: multiplierProp,
+    onMultiplierChange,
 }: {
     ingredients: any[];
     ingredientGroups?: any[] | null;
     isIngredientInPantry: (ingredient: string) => boolean;
     recipe: any;
+    multiplier?: number;
+    onMultiplierChange?: (multiplier: number) => void;
 }) {
     const [activeTab, setActiveTab] = useState<"ingredients" | "nutrition">(
         "ingredients",
     );
+    const [internalMultiplier, setInternalMultiplier] = useState(1);
+    const multiplier = multiplierProp ?? internalMultiplier;
+
+    function handleMultiplierChange(next: number) {
+        if (onMultiplierChange) {
+            onMultiplierChange(next);
+        } else {
+            setInternalMultiplier(next);
+        }
+    }
 
     const hasGroups =
         Array.isArray(ingredientGroups) && ingredientGroups.length > 0;
@@ -127,10 +208,15 @@ export default function IngredientsNutritionTabs({
 
             {activeTab === "ingredients" ? (
                 <div className="p-5" data-testid="recipe-ingredients-section">
+                    <MultiplierToggle
+                        multiplier={multiplier}
+                        onChange={handleMultiplierChange}
+                    />
                     {hasGroups ? (
                         <GroupedIngredientsList
                             groups={ingredientGroups as any[]}
                             isIngredientInPantry={isIngredientInPantry}
+                            multiplier={multiplier}
                         />
                     ) : ingredients.length > 0 ? (
                         <ul
@@ -141,6 +227,10 @@ export default function IngredientsNutritionTabs({
                                 const ingredientText = String(item);
                                 const isInPantry =
                                     isIngredientInPantry(ingredientText);
+                                const scaledText = scaleIngredientText(
+                                    ingredientText,
+                                    multiplier,
+                                );
 
                                 return (
                                     <li
@@ -149,7 +239,7 @@ export default function IngredientsNutritionTabs({
                                     >
                                         <div className="flex items-start gap-2">
                                             <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-red-500" />
-                                            <span>{ingredientText}</span>
+                                            <span>{scaledText}</span>
                                         </div>
                                         {isInPantry ? (
                                             <span className="inline-flex flex-shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
