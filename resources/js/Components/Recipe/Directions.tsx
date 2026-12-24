@@ -1,5 +1,6 @@
 import decodeHtmlEntities from "@/utils/decodeHtmlEntities";
 import { scaleRecipeText } from "@/utils/scaleIngredient";
+import { splitStepIngredients } from "@/utils/splitStepIngredients";
 
 export default function Directions({ recipe, multiplier = 1 }: any) {
     const directions = recipe?.directions || {};
@@ -8,19 +9,58 @@ export default function Directions({ recipe, multiplier = 1 }: any) {
         return scaleRecipeText(decodeHtmlEntities(text), multiplier);
     }
 
+    function StepText({ text }: { text: any }) {
+        return (
+            <>
+                {splitStepIngredients(renderText(text)).map((segment, i) =>
+                    segment.type === "text" ? (
+                        <span key={i} className="block">
+                            {segment.text}
+                        </span>
+                    ) : (
+                        <span key={i} className="block">
+                            {segment.lead && (
+                                <span className="block">{segment.lead}</span>
+                            )}
+                            <ul
+                                className="mt-1 list-disc space-y-1 pl-5 marker:text-red-500"
+                                data-testid="directions-ingredients"
+                            >
+                                {segment.items.map((item, j) => (
+                                    <li key={j}>{item}</li>
+                                ))}
+                            </ul>
+                        </span>
+                    )
+                )}
+            </>
+        );
+    }
+
+    const isStepKey = (key: string) => !isNaN(parseInt(key));
+    const flatKeys = Object.keys(directions).filter(isStepKey);
+
     return (
         <div data-testid="directions-content">
-            {Object.keys(directions).map((key) => {
-                if (!isNaN(parseInt(key))) {
-                    return (
-                        <p
+            {flatKeys.length > 0 && (
+                <ol
+                    className="list-decimal space-y-3 py-3 pl-6 text-zinc-700 marker:font-semibold marker:text-red-500"
+                    data-testid="directions-steps"
+                >
+                    {flatKeys.map((key) => (
+                        <li
                             key={key}
-                            className="py-3 leading-7 text-zinc-700"
+                            className="pl-1 leading-7"
                             data-testid={`directions-step-${key}`}
                         >
-                            {renderText(directions[key])}
-                        </p>
-                    );
+                            <StepText text={directions[key]} />
+                        </li>
+                    ))}
+                </ol>
+            )}
+            {Object.keys(directions).map((key) => {
+                if (isStepKey(key)) {
+                    return null;
                 }
 
                 return (
@@ -44,7 +84,7 @@ export default function Directions({ recipe, multiplier = 1 }: any) {
                                             className="leading-7"
                                             data-testid={`directions-list-item-${key}-${index}`}
                                         >
-                                            {renderText(d)}
+                                            <StepText text={d} />
                                         </li>
                                     );
                                 })}

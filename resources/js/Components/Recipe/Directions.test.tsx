@@ -16,6 +16,8 @@ describe("Directions", () => {
             />
         );
 
+        expect(screen.getByTestId("directions-steps").tagName).toBe("OL");
+        expect(screen.getByTestId("directions-step-0").tagName).toBe("LI");
         expect(screen.getByTestId("directions-step-0")).toHaveTextContent(
             "Preheat the oven."
         );

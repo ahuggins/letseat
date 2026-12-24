@@ -203,11 +203,62 @@ class NormalizeRecipeData
             }
 
             if (array_key_exists('text', $arr)) {
-                $formatted[] = $arr['text'];
+                array_push($formatted, ...$this->splitInlineNumberedSteps($arr['text']));
             }
         }
 
         return $formatted;
+    }
+
+    /**
+     * Some sites put every step in a single text block with inline numbers
+     * ("1. Chop. 2. Fry. 3. Serve."). If the text starts at "1." and counts
+     * up sequentially, split it into one step per number; otherwise return
+     * the text untouched.
+     *
+     * @return list<string>
+     */
+    private function splitInlineNumberedSteps(mixed $text): array
+    {
+        if (! is_string($text)) {
+            return [$text];
+        }
+
+        $text = trim($text);
+
+        if (! preg_match('/^1\.\s*/u', $text, $first)) {
+            return [$text];
+        }
+
+        $steps = [];
+        $stepStart = strlen($first[0]);
+        $next = 2;
+
+        // The next marker must follow whitespace or sentence punctuation and
+        // precede a capital letter, so "about 2. Add" counts but "2.5 cups" doesn't.
+        while (preg_match(
+            '/(?<=[\s.!?)\x{00A0}])'.$next.'\.\s*(?=\p{Lu})/u',
+            $text,
+            $match,
+            PREG_OFFSET_CAPTURE,
+            $stepStart
+        )) {
+            [$marker, $offset] = $match[0];
+            $steps[] = trim(substr($text, $stepStart, $offset - $stepStart));
+            $stepStart = $offset + strlen($marker);
+            $next++;
+        }
+
+        if ($steps === []) {
+            return [$text];
+        }
+
+        $steps[] = trim(substr($text, $stepStart));
+
+        return array_values(array_map(
+            fn (string $step) => mb_strtoupper(mb_substr($step, 0, 1)).mb_substr($step, 1),
+            array_filter($steps, fn (string $step) => $step !== ''),
+        ));
     }
 
     private function getWebsite(mixed $data, string $fallbackUrl): array
